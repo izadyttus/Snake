@@ -49,6 +49,22 @@ describe('Room', () => {
     const r = mk(); const a = id(r.addMember('A')); r.detach(a); vi.advanceTimersByTime(200_000); r.attach(a);
     vi.advanceTimersByTime(200_000); expect(disposed).toBe(false); r.detach(a); vi.advanceTimersByTime(310_000); expect(disposed).toBe(true);
   });
+  it('a lone disconnected member is not dropped before the room TTL', () => {
+    const r = mk(); const a = id(r.addMember('A')); r.detach(a); vi.advanceTimersByTime(200_000);
+    const before = sentTo(a).length; r.attach(a);
+    expect(sentTo(a).length).toBe(before + 1); expect(lastSnapshot(a).members.map(m => m.id)).toEqual([a]);
+  });
+  it('members are not dropped during countdown or playing', () => {
+    const r = mk(); const a = id(r.addMember('A')), b = id(r.addMember('B')); r.start(a); r.detach(b);
+    vi.advanceTimersByTime(2_000); expect(r.phase()).toBe('countdown');
+    vi.advanceTimersByTime(150_000); expect(r.phase()).toBe('playing');
+    expect(lastSnapshot(a).members.map(m => m.id)).toEqual([a, b]);
+  });
+  it('disposes 5 min after the last connected member leaves while others are only disconnected', () => {
+    const r = mk(); const a = id(r.addMember('A')), b = id(r.addMember('B')); r.detach(b); r.leave(a);
+    vi.advanceTimersByTime(290_000); expect(disposed).toBe(false);
+    vi.advanceTimersByTime(20_000); expect(disposed).toBe(true);
+  });
   it('dispose clears all timers', () => { const r = mk(); const a = id(r.addMember('A')); id(r.addMember('B')); r.start(a); r.dispose(); expect(vi.getTimerCount()).toBe(0); });
 });
 
