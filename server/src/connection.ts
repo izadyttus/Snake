@@ -89,6 +89,8 @@ export function handleConnection(ws: WebSocket, deps: { registry: RoomRegistry; 
   };
 
   const onBound = (msg: ClientMsg, { room, member }: Bound): void => {
+    // A replaced socket may still deliver messages while it closes; it must not act as the member any more.
+    if (hub.socketOf(member.id) !== ws) return;
     // Identity is always the bound member, never anything the message claims.
     if (msg.t === 'start') room.start(member.id);
     else if (msg.t === 'dir') room.choose(member.id, msg.gameId, msg.turn, msg.dir);

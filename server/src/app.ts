@@ -12,7 +12,9 @@ const WS_PATH = '/ws';
 const HEALTH_PATH = '/health';
 const SEED_RANGE = 2 ** 31;
 
-const pathOf = (url: string | undefined): string => new URL(url ?? '/', 'http://localhost').pathname;
+function pathOf(url: string | undefined): string {
+  try { return new URL(url ?? '/', 'http://localhost').pathname; } catch { return ''; }   // unparsable target: matches no route
+}
 
 export async function createApp(opts: { cfg: GameConfig; scfg: ServerConfig; seed?: number; port?: number }):
   Promise<{ port: number; close(): Promise<void> }> {

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import net from 'node:net';
 import WebSocket from 'ws';
 import { DEFAULT_CONFIG } from '@snake/shared';
 import type { ServerMsg } from '@snake/shared';
@@ -67,6 +68,18 @@ describe('http', () => {
   it('health', async () => {
     const r = await fetch(`http://localhost:${app.port}/health`);
     expect(r.status).toBe(200); expect(await r.text()).toBe('ok'); expect(r.headers.get('access-control-allow-origin')).toBe('*');
+  });
+  it('malformed request target does not crash the server', async () => {
+    const upgrade = ['Upgrade: websocket', 'Connection: Upgrade', 'Sec-WebSocket-Version: 13', 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ=='];
+    for (const lines of [['GET http://[ HTTP/1.1'], ['GET http://[ HTTP/1.1', ...upgrade]]) {
+      const sock = net.connect(app.port, 'localhost'); sock.on('error', () => {});
+      const reply = await new Promise<string>(resolve => {
+        let buf = ''; sock.on('data', d => { buf += d; }); sock.on('close', () => resolve(buf));
+        sock.write([...lines, 'Host: localhost', '', ''].join('\r\n')); setTimeout(() => { sock.destroy(); }, 500);
+      });
+      expect(reply === '' || reply.startsWith('HTTP/1.1 404')).toBe(true);
+    }
+    expect((await fetch(`http://localhost:${app.port}/health`)).status).toBe(200);
   });
   it('anything else is 404', async () => { expect((await fetch(`http://localhost:${app.port}/nope`)).status).toBe(404); });
 });
@@ -145,6 +158,18 @@ describe('websocket', () => {
     expect((await a2.next('snapshot')).members.find((m: any) => m.id === you).connected).toBe(true);   // replaced socket's close did not detach
     await new Promise(r => setTimeout(r, 100));
     a2.send({ t: 'ping' }); await a2.next('pong');
+  });
+
+  it('replaced socket cannot act as the member (leave/dir ignored)', async () => {
+    const a1 = await created(); const { token, code, you } = a1.welcome;
+    a1.send({ t: 'start' });
+    const a2 = await client(); a2.send({ t: 'resume', code, token }); await a2.next('welcome'); await a2.next('snapshot');
+    a1.ws.send(JSON.stringify({ t: 'dir', gameId: 'x', turn: 1, dir: 'up' }));
+    a1.ws.send(JSON.stringify({ t: 'leave' }));
+    await new Promise(r => setTimeout(r, 200));
+    const probe = await joined(a1, 'P');
+    const s = await waitSnap(probe, x => x.members.length === 2);
+    expect(s.members.find((m: any) => m.id === you)).toMatchObject({ connected: true });
   });
 
   it('resume after disconnect reconnects the member', async () => {
