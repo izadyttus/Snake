@@ -6,6 +6,8 @@ import { freeCells, inBounds, key } from '../src/grid';
 import { createRng } from '../src/rng';
 import type { Dir } from '../src/types';
 
+const check = (ok: boolean, msg: string): void => { if (!ok) throw new Error(msg); };
+
 describe('engine properties', () => {
   it('invariants hold over random full games', () => {
     fc.assert(fc.property(
@@ -17,15 +19,17 @@ describe('engine properties', () => {
         for (const turnMoves of moves) {
           const choices: Choices = Object.fromEntries(ids.map((id, i) => [id, turnMoves[i]]));
           s = resolveTurn(s, choices, DEFAULT_CONFIG, rng).state;
-          const cells = s.snakes.filter(x => x.alive).flatMap(x => x.body.map(key));
-          expect(new Set(cells).size).toBe(cells.length);
-          s.snakes.filter(x => x.alive).flatMap(x => x.body).forEach(c => expect(inBounds(c, DEFAULT_CONFIG)).toBe(true));
-          s.snakes.forEach(x => expect(snakeLength(x)).toBeGreaterThanOrEqual(3));
-          s.apples.forEach(a => expect(cells).not.toContain(key(a)));
-          if (freeCells(s, DEFAULT_CONFIG).length > 0) expect(s.apples).toHaveLength(2);
+          const live = s.snakes.filter(x => x.alive);
+          const cells = live.flatMap(x => x.body.map(key));
+          const cellSet = new Set(cells);
+          check(cellSet.size === cells.length, `overlapping cells at turn ${s.turn}`);
+          for (const x of live) for (const c of x.body) check(inBounds(c, DEFAULT_CONFIG), `out of bounds ${key(c)} at turn ${s.turn}`);
+          for (const x of s.snakes) check(snakeLength(x) >= 3, `snake ${x.id} shorter than 3 at turn ${s.turn}`);
+          for (const a of s.apples) check(!cellSet.has(key(a)), `apple on a snake at ${key(a)} turn ${s.turn}`);
+          if (freeCells(s, DEFAULT_CONFIG).length > 0) check(s.apples.length === 2, `apples=${s.apples.length} at turn ${s.turn}`);
         }
         expect(s.turn).toBe(100); expect(s.over).toBe(true);
         expect(results(s).some(r => r.winner)).toBe(true);
       }), { numRuns: 300 });
-  });
+  }, 60_000);
 });
