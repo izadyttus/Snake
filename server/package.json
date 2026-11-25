@@ -1,0 +1,9 @@
+{
+  "name": "@snake/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "vitest run" },
+  "dependencies": { "@snake/shared": "*", "ws": "^8.18.0" },
+  "devDependencies": { "@types/ws": "^8.5.12", "esbuild": "^0.24.0" }
+}
