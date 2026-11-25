@@ -45,10 +45,14 @@ test('main path: lobby, game, choice marker, ranking, rematch', async ({ browser
   await a!.keyboard.press('ArrowUp'); // przyciski kierunków są tylko na ekranach dotykowych
   await expect(playerRow(b!, 'Ala')).toContainText('wybrał');
 
-  // licznik u B maleje w obrębie tej samej tury (poll dłuższy niż tik; zmiana tury resetuje licznik)
-  const turnLabel = await b!.locator('.turn').textContent();
-  const t1 = await timerSeconds(b!);
-  await expect.poll(async () => ((await b!.locator('.turn').textContent()) === turnLabel ? timerSeconds(b!) : -1), { timeout: 3000 }).toBeLessThan(t1);
+  // licznik u B maleje: liczy się tylko spadek zaobserwowany w obrębie jednej tury (przy zmianie tury baza jest ustalana od nowa)
+  let base = { label: await b!.locator('.turn').textContent(), secs: await timerSeconds(b!) };
+  await expect.poll(async () => {
+    const label = await b!.locator('.turn').textContent();
+    const secs = await timerSeconds(b!);
+    if (label !== base.label) { base = { label, secs }; return false; }
+    return secs < base.secs;
+  }, { timeout: 8000 }).toBe(true);
 
   for (const p of [a!, b!, c!]) await expect(p.getByRole('heading', { name: 'Koniec gry' })).toBeVisible({ timeout: 30_000 });
   for (const p of [a!, b!, c!]) await expect(p.locator('table.results tbody tr')).toHaveCount(3);
