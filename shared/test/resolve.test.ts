@@ -11,6 +11,7 @@ const r = (s: GameState, c: Choices = {}) => resolveTurn(s, c, testConfig, creat
 const A = (body: Body, dir: Dir) => ({ id: 'a', body, dir });
 const B = (body: Body, dir: Dir) => ({ id: 'b', body, dir });
 const C = (body: Body, dir: Dir) => ({ id: 'c', body, dir });
+const dx: Record<Dir, [number, number]> = { up: [0,-1], down: [0,1], left: [-1,0], right: [1,0] };
 const died = (ev: TurnEvent[], id: string) => ev.find(e => e.type === 'died' && e.snakeId === id);
 
 describe('resolveTurn', () => {
@@ -20,7 +21,7 @@ describe('resolveTurn', () => {
   it.each([['up',[5,0]],['down',[5,14]],['left',[0,5]],['right',[14,5]]] as [Dir, [number, number]][])('wall %s', (dir, [x,y]) => {
     const back = { up: [0,1], down: [0,-1], left: [1,0], right: [-1,0] }[dir] as [number, number];
     const res = r(makeState({ snakes: [A([[x,y],[x+back[0],y+back[1]],[x+2*back[0],y+2*back[1]]], dir)] }));
-    expect(died(res.events,'a')).toMatchObject({ cause: 'wall' }); expect(res.state.snakes[0]!.alive).toBe(false);
+    expect(died(res.events,'a')).toEqual({ type: 'died', snakeId: 'a', cause: 'wall', at: { x: x + dx[dir][0], y: y + dx[dir][1] } }); expect(res.state.snakes[0]!.alive).toBe(false);
   });
   it('own body', () => expect(died(r(makeState({ snakes: [A([[3,3],[4,3],[4,2],[3,2],[2,2]],'left')] }), { a: 'up' }).events,'a')).toMatchObject({ cause: 'body' }));
   it('other body: only mover dies', () => {
@@ -50,12 +51,15 @@ describe('resolveTurn', () => {
     expect(died(ev,'a')).toMatchObject({ cause: 'body' }); expect(died(ev,'b')).toMatchObject({ cause: 'wall' });
   });
   it('eats: grows by 1, tail stays, stats++', () => {
-    const s = r(makeState({ snakes: [A([[3,3],[2,3],[1,3]],'right')], apples: [[4,3]] })).state;
+    const res = r(makeState({ snakes: [A([[3,3],[2,3],[1,3]],'right')], apples: [[4,3]] }));
+    expect(res.events).toContainEqual({ type: 'ate', snakeId: 'a', at: p(4,3) });
+    const s = res.state;
     expect(s.snakes[0]!.body).toEqual([p(4,3),p(3,3),p(2,3),p(1,3)]); expect(s.snakes[0]!.apples).toBe(1); expect(s.apples).toEqual([]);
   });
   it('2 heads on apple: both die, apple stays, nobody grows', () => {
     const res = r(makeState({ snakes: [A([[3,3],[2,3],[1,3]],'right'), B([[5,3],[6,3],[7,3]],'left')], apples: [[4,3]] }));
     expect(res.state.apples).toEqual([p(4,3)]); expect(res.events.some(e => e.type === 'ate')).toBe(false);
+    expect(died(res.events,'a')).toMatchObject({ cause: 'head' }); expect(died(res.events,'b')).toMatchObject({ cause: 'head' });
   });
   it('snake that reached apple and died keeps its tail for collisions', () => {
     // A i B giną głowami na jabłku (4,3); ogon A (1,3) zostaje → C wjeżdża w niego i ginie

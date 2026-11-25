@@ -1,8 +1,9 @@
 import type { GameConfig } from './config';
 import { freeCells, inBounds, key, opposite, step } from './grid';
 import { lengthAfterDeath } from './penalty';
+import { findRespawn } from './respawn';
 import type { Rng } from './rng';
-import type { DeathCause, Dir, GameState, Point, Snake, TurnEvent } from './types';
+import type { DeathCause, Dir, GameState, Point, Result, Snake, TurnEvent } from './types';
 
 export type Choices = Partial<Record<string, Dir>>;
 
@@ -119,10 +120,32 @@ export function resolveTurn(
     over: false,
   };
 
+  // 8: respawn due snakes in join order; each placed snake blocks the next ones
+  next.snakes.forEach((sn, i) => {
+    if (sn.alive || sn.respawnTurn === null || sn.respawnTurn > turn) return;
+    const placed = findRespawn(next, sn.pendingLength, cfg, rng);
+    if (!placed) {
+      next.snakes[i] = { ...sn, respawnTurn: turn + 1 };
+      return;
+    }
+    next.snakes[i] = { ...sn, alive: true, body: placed.body, dir: placed.dir, respawnTurn: null, pendingLength: placed.body.length };
+    events.push({ type: 'respawned', snakeId: sn.id });
+  });
+
   // 9: refill apples from the list of free cells
   const free = freeCells(next, cfg);
   while (next.apples.length < cfg.apples && free.length > 0) {
     next.apples.push(free.splice(rng.int(free.length), 1)[0]!);
   }
+
+  // 10: end of game
+  if (turn >= cfg.maxTurns) next.over = true;
   return { state: next, events };
+}
+
+/** Final standings, longest first; a dead snake counts with its post-penalty length; ties share the win. */
+export function results(state: GameState): Result[] {
+  const rows = state.snakes.map(sn => ({ snakeId: sn.id, length: snakeLength(sn), apples: sn.apples, deaths: sn.deaths }));
+  const best = Math.max(...rows.map(r => r.length));
+  return rows.sort((a, b) => b.length - a.length).map(r => ({ ...r, winner: r.length === best }));
 }

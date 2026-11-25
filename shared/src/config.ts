@@ -13,6 +13,8 @@ export interface GameConfig {
   penaltyPercent: number;
   respawnDelayTurns: number;
   respawnClear: number;
+  respawnSearchPerCandidate: number;
+  respawnSearchTotal: number;
   starts: { body: Point[]; dir: Dir }[];
 }
 
@@ -29,6 +31,8 @@ export const DEFAULT_CONFIG: GameConfig = {
   penaltyPercent: 10,
   respawnDelayTurns: 2,
   respawnClear: 3,
+  respawnSearchPerCandidate: 2000,
+  respawnSearchTotal: 50_000,
   starts: [
     { body: [{ x: 3, y: 4 }, { x: 2, y: 4 }, { x: 1, y: 4 }], dir: 'right' },
     { body: [{ x: 11, y: 10 }, { x: 12, y: 10 }, { x: 13, y: 10 }], dir: 'left' },
