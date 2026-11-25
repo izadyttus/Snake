@@ -23,6 +23,7 @@ interface Game {
   deadline: number;
   timer: ReturnType<typeof setTimeout> | null;
   paused: boolean;            // no player connected: timer stopped
+  pausedAt: number | null;
   lastEvents: TurnEvent[];
   results: Result[] | null;
 }
@@ -66,7 +67,7 @@ export class Room {
     m.connected = true; m.disconnectedAt = null; this.emptySince = null;
     const g = this.game;
     if (g && this._phase === 'playing' && g.paused && g.players.includes(memberId)) {
-      g.paused = false;
+      g.paused = false; g.pausedAt = null;
       this.openTurn(0);
     } else {
       this.reschedule();
@@ -112,7 +113,7 @@ export class Room {
     const { cfg } = this.deps;
     const g: Game = {
       gameId: randomUUID(), state: createGame(players, cfg, this.deps.rng), players, choices: new Map(),
-      openAt: now, animMs: 0, deadline: now + cfg.countdownMs, timer: null, paused: false, lastEvents: [], results: null,
+      openAt: now, animMs: 0, deadline: now + cfg.countdownMs, timer: null, paused: false, pausedAt: null, lastEvents: [], results: null,
     };
     this.game = g;
     this._phase = 'countdown';
@@ -188,6 +189,7 @@ export class Room {
     if (!g || this._phase !== 'playing') return;
     if (this.anyPlayerConnected()) { this.reschedule(); return; }
     this.clearTimer();
+    if (!g.paused) g.pausedAt = Date.now();
     g.paused = true;
   }
 
@@ -223,7 +225,17 @@ export class Room {
     const g = this.game;
     if (!g || g.gameId !== gameId || turn !== g.state.turn + 1 || this._phase !== 'playing') return;
     g.timer = null;
-    const { state, events } = resolveTurn(g.state, Object.fromEntries(g.choices), this.deps.cfg, this.deps.rng);
+    let next: ReturnType<typeof resolveTurn>;
+    try {
+      next = resolveTurn(g.state, Object.fromEntries(g.choices), this.deps.cfg, this.deps.rng);
+    } catch (err) {
+      // A faulty turn must not freeze the room: end the game from the last good state.
+      console.error(`room ${this.code}: resolving turn ${turn} failed, finishing the game:`, err);
+      this.finish();
+      this.broadcast();
+      return;
+    }
+    const { state, events } = next;
     g.state = state;
     g.lastEvents = events;
     if (state.over) this.finish();
@@ -234,7 +246,8 @@ export class Room {
   private finish(): void {
     const g = this.game!;
     this.clearTimer();
-    g.paused = false;
+    g.paused = false; g.pausedAt = null;
+    g.choices.clear();
     g.results = results(g.state);
     this._phase = 'over';
   }
@@ -250,6 +263,11 @@ export class Room {
       const before = this.members.length;
       this.members = this.members.filter(m => m.connected || now - (m.disconnectedAt ?? now) < this.deps.scfg.memberDropMs);
       if (this.members.length !== before) this.broadcast();
+    }
+    const g = this.game;
+    if (this._phase === 'playing' && g?.paused && g.pausedAt !== null && now - g.pausedAt >= this.deps.scfg.roomTtlMs) {
+      this.finish();   // nobody is playing any more: don't leave a connected spectator stuck forever
+      this.broadcast();
     }
     if (this.emptySince !== null && now - this.emptySince >= this.deps.scfg.roomTtlMs) this.dispose();
   }
@@ -277,19 +295,32 @@ export class Room {
     };
   }
 
-  private broadcast(): void {
-    if (this.disposed) return;
+  /** Send the current snapshot to one member (used right after a connection binds to it). */
+  sendSnapshot(memberId: string): void {
+    const m = this.find(memberId);
+    if (!m || !m.connected || this.disposed) return;
+    this.deps.transport.send(m.id, this.snapshotFor(m, this.publicMembers()));
+  }
+
+  private publicMembers(): PublicMember[] {
     const players = new Set(this.game?.players ?? []);
-    const members: PublicMember[] = this.members.map(m => ({
+    return this.members.map(m => ({
       id: m.id, nick: m.nick, color: m.color, connected: m.connected, inGame: players.has(m.id),
     }));
-    const hostId = this.hostId();
+  }
+
+  private snapshotFor(m: Member, members: PublicMember[]): ServerMsg {
+    return {
+      t: 'snapshot', code: this.code, you: m.id, hostId: this.hostId(), phase: this._phase,
+      members: members.map(pm => ({ ...pm })), game: this.publicGame(m.id),
+    };
+  }
+
+  private broadcast(): void {
+    if (this.disposed) return;
+    const members = this.publicMembers();
     for (const m of this.members) {
-      if (!m.connected) continue;
-      this.deps.transport.send(m.id, {
-        t: 'snapshot', code: this.code, you: m.id, hostId, phase: this._phase,
-        members: members.map(pm => ({ ...pm })), game: this.publicGame(m.id),
-      });
+      if (m.connected) this.deps.transport.send(m.id, this.snapshotFor(m, members));
     }
   }
 }

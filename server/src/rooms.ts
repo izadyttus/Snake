@@ -23,5 +23,6 @@ export class RoomRegistry {
   }
 
   get(code: string): Room | undefined { return this.rooms.get(code); }
+  disposeAll(): void { for (const room of [...this.rooms.values()]) room.dispose(); }
   size(): number { return this.rooms.size; }
 }

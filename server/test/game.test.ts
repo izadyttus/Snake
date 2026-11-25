@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_CONFIG, createRng } from '@snake/shared';
+import { DEFAULT_CONFIG, createRng, resolveTurn } from '@snake/shared';
 import type { Dir, GameConfig, PublicGame, ServerMsg } from '@snake/shared';
 import { Room } from '../src/room';
 import { DEFAULT_SERVER_CONFIG } from '../src/serverConfig';
+
+vi.mock('@snake/shared', async importOriginal => {
+  const actual = await importOriginal<typeof import('@snake/shared')>();
+  return { ...actual, resolveTurn: vi.fn(actual.resolveTurn) };   // passes through unless a test overrides it
+});
 
 type Snap = Extract<ServerMsg, { t: 'snapshot' }>;
 let sent: Map<string, ServerMsg[]>;
@@ -186,5 +191,30 @@ describe('Room game loop', () => {
     expect(s.phase).toBe('countdown'); expect(s.game!.gameId).not.toBe(firstId); expect(s.game!.turn).toBe(0);
     expect(s.game!.snakes.map(x => x.id)).toEqual([a, c]); expect(s.game!.results).toBeNull();
     expect(s.members.filter(m => m.inGame).map(m => m.id)).toEqual([a, c]);
+  });
+
+  it('a throwing turn resolution finishes the game instead of freezing the room', () => {
+    const { a, b } = begin(); const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(resolveTurn).mockImplementationOnce(() => { throw new Error('boom'); });
+    vi.advanceTimersByTime(10_000);
+    const s = lastSnapshot(a);
+    expect(s.phase).toBe('over'); expect(s.game!.turn).toBe(0);
+    expect(s.game!.results!.map(r => r.snakeId).sort()).toEqual([a, b].sort());
+    expect(spy).toHaveBeenCalled(); spy.mockRestore();
+  });
+
+  it('a game paused for roomTtlMs is finished so a connected spectator is not stuck', () => {
+    const { r, a, b } = begin(); const c = id(r.addMember('C'));        // spectator, joined mid-game
+    r.detach(a); r.detach(b);
+    vi.advanceTimersByTime(DEFAULT_SERVER_CONFIG.roomTtlMs - 20_000); expect(lastSnapshot(c).phase).toBe('playing');
+    vi.advanceTimersByTime(30_000);
+    expect(lastSnapshot(c).phase).toBe('over'); expect(lastSnapshot(c).game!.results).not.toBeNull();
+  });
+
+  it('final snapshot has no turn choices', () => {
+    const { r, a } = begin({ ...DEFAULT_CONFIG, maxTurns: 1 }); r.choose(a, game(a).gameId, 1, 'up');
+    expect(game(a).chosen).toEqual([a]);
+    vi.advanceTimersByTime(10_000);
+    expect(lastSnapshot(a).phase).toBe('over'); expect(game(a).chosen).toEqual([]); expect(game(a).myChoice).toBeNull();
   });
 });
