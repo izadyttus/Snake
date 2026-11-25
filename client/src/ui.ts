@@ -1,0 +1,269 @@
+import { INPUT_LIMITS } from '@snake/shared';
+import type { GameConfig, PublicMember } from '@snake/shared';
+import { UI } from './config';
+import { drawBoard, fitCanvas } from './render/board';
+import type { View } from './store';
+
+export interface UiHandlers {
+  onCreate(nick: string): void;
+  onJoin(code: string, nick: string): void;
+  onRetry(): void;
+  onStart(): void;
+  onLeave(): void;
+  linkFor(code: string): string;
+}
+
+type Attrs = Record<string, string | boolean | ((e: Event) => void)>;
+
+/** Buduje element; tekst zawsze przez textContent (nigdy innerHTML). */
+function el(tag: string, attrs: Attrs = {}, ...children: (Node | string)[]): HTMLElement {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (typeof v === 'function') e.addEventListener(k, v);
+    else if (k === 'text') e.textContent = String(v);
+    else if (v === true) e.setAttribute(k, '');
+    else if (v !== false) e.setAttribute(k, v);
+  }
+  for (const c of children) e.append(typeof c === 'string' ? document.createTextNode(c) : c);
+  return e;
+}
+
+function swatch(m: PublicMember | undefined): HTMLElement {
+  const s = el('span', { class: 'swatch' });
+  s.style.background = UI.colors[(m?.color ?? 0) % UI.colors.length]!;
+  return s;
+}
+
+function nickEl(nick: string): HTMLElement {
+  return el('span', { class: 'nick', text: nick, title: nick });
+}
+
+function turnsWord(n: number): string {
+  if (n === 1) return 'turę';
+  const tens = n % 100;
+  const ones = n % 10;
+  return ones >= 2 && ones <= 4 && (tens < 12 || tens > 14) ? 'tury' : 'tur';
+}
+
+function secondsLeft(deadlineAt: number | null, now: number): number {
+  return deadlineAt === null ? 0 : Math.max(0, Math.ceil((deadlineAt - now) / UI.msPerSecond));
+}
+
+export class Ui {
+  /** Kontener przycisków kierunku (dla bindInput). */
+  readonly controls: HTMLElement;
+  private readonly screen: HTMLElement;
+  private readonly overlayEl: HTMLElement;
+  private readonly game: HTMLElement;
+  private readonly boardWrap: HTMLElement;
+  private readonly canvas: HTMLCanvasElement;
+  private readonly ctx: CanvasRenderingContext2D | null;
+  private readonly turnEl: HTMLElement;
+  private readonly timerEl: HTMLElement;
+  private readonly countdownEl: HTMLElement;
+  private readonly playersEl: HTMLElement;
+  private readonly noteEl: HTMLElement;
+  private copiedUntil = 0;
+  private copiedTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastView: View | null = null;
+  inGame = false;
+
+  constructor(root: HTMLElement, private readonly h: UiHandlers, private readonly cfg: GameConfig) {
+    this.screen = el('main', { class: 'screen' });
+    this.overlayEl = el('div', { class: 'overlay', hidden: true });
+    this.turnEl = el('span', { class: 'turn' });
+    this.timerEl = el('span', { class: 'timer' });
+    this.canvas = el('canvas', { class: 'board' }) as HTMLCanvasElement;
+    this.ctx = this.canvas.getContext('2d');
+    this.countdownEl = el('div', { class: 'countdown', hidden: true });
+    this.boardWrap = el('div', { class: 'board-wrap' }, this.canvas, this.countdownEl);
+    this.playersEl = el('ul', { class: 'players' });
+    this.noteEl = el('p', { class: 'note', hidden: true });
+    this.controls = el('div', { class: 'controls' },
+      el('button', { 'data-dir': 'up', class: 'dir up', 'aria-label': 'w górę', text: '↑' }),
+      el('button', { 'data-dir': 'left', class: 'dir left', 'aria-label': 'w lewo', text: '←' }),
+      el('button', { 'data-dir': 'down', class: 'dir down', 'aria-label': 'w dół', text: '↓' }),
+      el('button', { 'data-dir': 'right', class: 'dir right', 'aria-label': 'w prawo', text: '→' }));
+    this.game = el('section', { class: 'game', hidden: true },
+      el('header', { class: 'hud' }, this.turnEl, this.timerEl, el('button', { class: 'leave', text: 'Wyjdź', click: () => this.h.onLeave() })),
+      this.boardWrap, this.playersEl, this.noteEl, this.controls);
+    root.replaceChildren(this.screen, this.game, this.overlayEl);
+    const refit = (): void => this.fit();
+    window.addEventListener('resize', refit);
+    window.addEventListener('orientationchange', refit);
+  }
+
+  /** Komunikat na cały ekran, np. „Budzę serwer…”, z opcjonalnym przyciskiem. */
+  message(text: string, opts: { busy?: boolean; action?: { label: string; run(): void } } = {}): void {
+    this.show(el('div', { class: 'card' },
+      el('p', { class: opts.busy ? 'msg busy' : 'msg', text }),
+      ...(opts.action ? [el('button', { text: opts.action.label, click: opts.action.run })] : [])));
+  }
+
+  /** Ekran startowy: pseudonim → „Stwórz pokój” / „Dołącz kodem”. */
+  start(notice?: string): void {
+    const nick = el('input', { id: 'nick', maxlength: String(INPUT_LIMITS.nickMax), autocomplete: 'nickname', placeholder: 'Pseudonim' }) as HTMLInputElement;
+    const code = el('input', { id: 'code', maxlength: String(INPUT_LIMITS.codeLength), autocapitalize: 'characters', placeholder: 'Kod pokoju' }) as HTMLInputElement;
+    this.show(el('div', { class: 'card' },
+      el('h1', { text: 'Snake' }),
+      ...(notice ? [el('p', { class: 'notice', text: notice })] : []),
+      el('label', { for: 'nick', text: 'Pseudonim' }), nick,
+      el('button', { class: 'primary', text: 'Stwórz pokój', click: () => this.h.onCreate(nick.value) }),
+      el('label', { for: 'code', text: 'Kod pokoju' }), code,
+      el('button', { text: 'Dołącz kodem', click: () => this.h.onJoin(code.value, nick.value) })));
+    nick.focus();
+  }
+
+  /** Ekran dołączania do znanego kodu (link ?room=). */
+  join(code: string, notice?: string): void {
+    const nick = el('input', { id: 'nick', maxlength: String(INPUT_LIMITS.nickMax), autocomplete: 'nickname', placeholder: 'Pseudonim' }) as HTMLInputElement;
+    const submit = (): void => this.h.onJoin(code, nick.value);
+    nick.addEventListener('keydown', e => { if ((e as KeyboardEvent).key === 'Enter') submit(); });
+    this.show(el('div', { class: 'card' },
+      el('h1', { text: `Pokój ${code}` }),
+      ...(notice ? [el('p', { class: 'notice', text: notice })] : []),
+      el('label', { for: 'nick', text: 'Pseudonim' }), nick,
+      el('button', { class: 'primary', text: 'Dołącz', click: submit })));
+    nick.focus();
+  }
+
+  /** Pasek „Łączę ponownie…” nad bieżącym ekranem; null chowa. */
+  overlay(text: string | null): void {
+    this.overlayEl.hidden = text === null;
+    this.overlayEl.textContent = text ?? '';
+  }
+
+  /** Ekran pokoju zależny od fazy: lobby / gra / koniec. */
+  room(view: View, now: number): void {
+    this.lastView = view;
+    const { snap } = view;
+    if (snap.phase === 'lobby') this.lobby(view);
+    else if (snap.phase === 'over') this.over(view);
+    else this.playing(view, now);
+  }
+
+  /** Klatka planszy i licznika (wołana z requestAnimationFrame). */
+  frame(view: View, t: number, now: number): void {
+    if (!this.inGame) return;
+    const game = view.snap.game;
+    if (view.snap.phase === 'countdown') {
+      const s = secondsLeft(view.deadlineAt, now);
+      this.countdownEl.hidden = s === 0;
+      this.countdownEl.textContent = String(s);
+      this.timerEl.textContent = '';
+    } else {
+      this.countdownEl.hidden = true;
+      // termin obejmuje też animację; licznik pokazuje najwyżej pełny limit tury
+      const s = Math.min(secondsLeft(view.deadlineAt, now), Math.ceil(this.cfg.turnMs / UI.msPerSecond));
+      this.timerEl.textContent = game ? `${s} s` : '';
+    }
+    if (this.ctx) drawBoard(this.ctx, view, this.cfg, t);
+  }
+
+  private show(content: HTMLElement): void {
+    this.inGame = false;
+    this.game.hidden = true;
+    this.screen.hidden = false;
+    this.screen.replaceChildren(content);
+  }
+
+  private fit(): void {
+    if (this.inGame) fitCanvas(this.canvas, this.boardWrap, this.cfg);
+  }
+
+  private lobby(view: View): void {
+    const { snap } = view;
+    const isHost = snap.hostId === snap.you;
+    const connected = snap.members.filter(m => m.connected).length;
+    const copied = Date.now() < this.copiedUntil;
+    const copy = el('button', { text: copied ? 'Skopiowano' : 'Kopiuj link', click: () => this.copyLink(snap.code) });
+    this.show(el('div', { class: 'card' },
+      el('h1', { text: 'Pokój' }),
+      el('p', { class: 'code', text: snap.code }),
+      copy,
+      this.memberList(snap.members, snap.you),
+      isHost
+        ? el('button', { class: 'primary', text: 'Start', disabled: connected < UI.minPlayersToStart, click: () => this.h.onStart() })
+        : el('p', { class: 'hint', text: 'Gospodarz rozpocznie grę' }),
+      el('button', { text: 'Wyjdź', click: () => this.h.onLeave() })));
+  }
+
+  private memberList(members: PublicMember[], you: string): HTMLElement {
+    return el('ul', { class: 'members' }, ...members.map(m => el('li', {},
+      swatch(m), nickEl(m.nick),
+      ...(m.id === you ? [el('span', { class: 'tag', text: '(ty)' })] : []),
+      ...(!m.connected ? [el('span', { class: 'tag off', text: 'rozłączony' })] : []))));
+  }
+
+  private async copyLink(code: string): Promise<void> {
+    const link = this.h.linkFor(code);
+    try { await navigator.clipboard.writeText(link); } catch { window.prompt('Link do pokoju', link); return; }
+    this.copiedUntil = Date.now() + UI.copiedFeedbackMs;
+    if (this.copiedTimer) clearTimeout(this.copiedTimer);
+    this.copiedTimer = setTimeout(() => { if (this.lastView?.snap.phase === 'lobby') this.lobby(this.lastView); }, UI.copiedFeedbackMs);
+    if (this.lastView?.snap.phase === 'lobby') this.lobby(this.lastView);
+  }
+
+  private playing(view: View, now: number): void {
+    const { snap } = view;
+    const game = snap.game;
+    if (!game) return;
+    if (!this.inGame) {
+      this.inGame = true;
+      this.screen.hidden = true;
+      this.screen.replaceChildren();
+      this.game.hidden = false;
+      this.fit();
+    }
+    this.turnEl.textContent = `Tura ${Math.min(game.turn + 1, game.maxTurns)}/${game.maxTurns}`;
+    const byId = new Map(snap.members.map(m => [m.id, m]));
+    const chosen = new Set(game.chosen);
+    this.playersEl.replaceChildren(...game.snakes.map(s => {
+      const m = byId.get(s.id);
+      const state = !m?.connected ? 'rozłączony' : !s.alive ? 'czeka na odrodzenie' : chosen.has(s.id) ? 'wybrał' : 'myśli';
+      return el('li', { class: s.id === snap.you ? 'me' : '' },
+        swatch(m), nickEl(m?.nick ?? '?'),
+        el('span', { class: 'len', text: String(s.length) }),
+        el('span', { class: `tag ${state === 'rozłączony' ? 'off' : ''}`, text: state }));
+    }));
+
+    const mine = game.snakes.find(s => s.id === snap.you);
+    let note: string | null = null;
+    if (!mine) note = 'Oglądasz — dołączysz w następnej partii';
+    else if (!mine.alive) {
+      const n = Math.max(1, (mine.respawnTurn ?? game.turn + 1) - game.turn);
+      note = `Odrodzenie za ${n} ${turnsWord(n)}`;
+    }
+    this.noteEl.hidden = note === null;
+    this.noteEl.textContent = note ?? '';
+    this.controls.hidden = note !== null;
+    this.frame(view, view.animate ? 0 : 1, now);
+  }
+
+  private over(view: View): void {
+    const { snap } = view;
+    const results = [...(snap.game?.results ?? [])].sort((a, b) => b.length - a.length);
+    const byId = new Map(snap.members.map(m => [m.id, m]));
+    const isHost = snap.hostId === snap.you;
+    const connected = snap.members.filter(m => m.connected).length;
+    const rows = results.map((r, i) => {
+      const m = byId.get(r.snakeId);
+      return el('tr', { class: r.winner ? 'winner' : '' },
+        el('td', { text: `${i + 1}.` }),
+        el('td', { class: 'who' }, swatch(m), nickEl(m?.nick ?? '?'),
+          ...(r.winner ? [el('span', { class: 'tag win', text: 'zwycięzca' })] : [])),
+        el('td', { text: String(r.length) }),
+        el('td', { text: String(r.apples) }),
+        el('td', { text: String(r.deaths) }));
+    });
+    this.show(el('div', { class: 'card' },
+      el('h1', { text: 'Koniec gry' }),
+      el('table', { class: 'results' },
+        el('thead', {}, el('tr', {},
+          el('th', { text: '#' }), el('th', { text: 'Gracz' }), el('th', { text: 'Długość' }),
+          el('th', { text: 'Jabłka' }), el('th', { text: 'Śmierci' }))),
+        el('tbody', {}, ...rows)),
+      ...(isHost ? [el('button', { class: 'primary', text: 'Rewanż', disabled: connected < UI.minPlayersToStart, click: () => this.h.onStart() })] : []),
+      el('button', { text: 'Wyjdź', click: () => this.h.onLeave() })));
+  }
+}
