@@ -45,11 +45,10 @@ test('main path: lobby, game, choice marker, ranking, rematch', async ({ browser
   await a!.keyboard.press('ArrowUp'); // przyciski kierunków są tylko na ekranach dotykowych
   await expect(playerRow(b!, 'Ala')).toContainText('wybrał');
 
-  // licznik u B maleje (dwa odczyty w odstępie 300 ms)
+  // licznik u B maleje w obrębie tej samej tury (poll dłuższy niż tik; zmiana tury resetuje licznik)
+  const turnLabel = await b!.locator('.turn').textContent();
   const t1 = await timerSeconds(b!);
-  await b!.waitForTimeout(300);
-  const t2 = await timerSeconds(b!);
-  expect(t2).toBeLessThanOrEqual(t1);
+  await expect.poll(async () => ((await b!.locator('.turn').textContent()) === turnLabel ? timerSeconds(b!) : -1), { timeout: 3000 }).toBeLessThan(t1);
 
   for (const p of [a!, b!, c!]) await expect(p.getByRole('heading', { name: 'Koniec gry' })).toBeVisible({ timeout: 30_000 });
   for (const p of [a!, b!, c!]) await expect(p.locator('table.results tbody tr')).toHaveCount(3);
@@ -62,15 +61,25 @@ test('main path: lobby, game, choice marker, ranking, rematch', async ({ browser
 test('held key: stays connected and the choice is registered', async ({ browser }) => {
   const { pages: [a, b], ctxs } = await startGame(browser, ['Ala', 'Bob']);
   await expect(a!.locator('.turn')).toHaveText('Tura 1/5');
-  // powtarzane keydown jak przy przytrzymanym klawiszu (tura trwa 2 s)
+  // powtarzane keydown jak przy przytrzymanym klawiszu (tura trwa 2 s); liczymy zdarzenia z repeat=true
+  await a!.evaluate(() => {
+    const w = window as unknown as { __rep: number };
+    w.__rep = 0;
+    addEventListener('keydown', e => { if (e.repeat) w.__rep++; });
+  });
   const seen = expect(playerRow(a!, 'Ala')).toContainText('wybrał');
   const end = Date.now() + 2000;
   while (Date.now() < end) { await a!.keyboard.down('ArrowUp'); await a!.waitForTimeout(30); }
   await a!.keyboard.up('ArrowUp');
   await seen;
+  expect(await a!.evaluate(() => (window as unknown as { __rep: number }).__rep)).toBeGreaterThan(10);
   await expect(a!.getByText('Łączę ponownie…')).toHaveCount(0);
   await expect(playerRow(a!, 'Ala')).not.toContainText('rozłączony');
   await expect(playerRow(b!, 'Ala')).not.toContainText('rozłączony');
+  // wybór nadal działa w kolejnej turze
+  await expect(a!.locator('.turn')).toHaveText(/Tura [2-5]\/5/);
+  await a!.keyboard.press('ArrowLeft');
+  await expect(playerRow(b!, 'Ala')).toContainText('wybrał');
   await Promise.all(ctxs.map(x => x.close()));
 });
 
@@ -84,15 +93,26 @@ test('cold start: waking message, then start screen without reload', async ({ pa
   await expect(page.getByRole('button', { name: 'Kopiuj link' })).toBeVisible({ timeout: 30_000 });
 });
 
-test('reconnect: reload keeps the player in the same game', async ({ browser }) => {
+test('reconnect: reload keeps the same member in the same game', async ({ browser }) => {
   const { pages: [a, b], ctxs } = await startGame(browser, ['Ala', 'Bob']);
   await expect(b!.locator('.turn')).toHaveText('Tura 1/5');
+  const storage = () => b!.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
+  const color = (p: Page) => playerRow(p, 'Bob').locator('.swatch').evaluate(e => (e as HTMLElement).style.background);
+  const tokenBefore = await storage();
+  const colorBefore = await color(a!);
+  expect(tokenBefore).toContain('snake.token.');
+
   await b!.reload();
   await expect(b!.locator('.board')).toBeVisible();
-  await expect(playerRow(b!, 'Bob')).toBeVisible();
+  await expect(playerRow(b!, 'Bob')).toHaveCount(1);
   await expect(playerRow(b!, 'Bob')).not.toContainText('rozłączony');
-  await expect(playerRow(b!, 'Ala')).toBeVisible();
+  await expect(b!.locator('.players li')).toHaveCount(2);
+  await expect(a!.locator('.players li')).toHaveCount(2);
+  await expect(playerRow(a!, 'Bob')).toHaveCount(1);
   await expect(playerRow(a!, 'Bob')).not.toContainText('rozłączony');
+  expect(await storage()).toBe(tokenBefore); // ten sam token => wznowienie, nie nowy członek
+  expect(await color(a!)).toBe(colorBefore);
+  expect(await color(b!)).toBe(colorBefore);
   await expect(b!.getByRole('heading', { name: 'Koniec gry' })).toBeVisible({ timeout: 30_000 });
   await Promise.all(ctxs.map(x => x.close()));
 });
