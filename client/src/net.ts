@@ -26,6 +26,8 @@ export class Net {
   private budgetTimer: Timer | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private silenceTimer: Timer | null = null;
+  private stableTimer: Timer | null = null;
+  private nextDelay = 0;       // pauza przed kolejną próbą po krótkotrwałym połączeniu
   private keepAliveTimer: ReturnType<typeof setInterval> | null = null;
   private readonly onVisibility = () => {
     if (this.doc?.visibilityState !== 'visible' || this.closed) return;
@@ -74,6 +76,8 @@ export class Net {
     if (this.pingTimer) clearInterval(this.pingTimer);
     if (this.silenceTimer) clearTimeout(this.silenceTimer);
     if (this.keepAliveTimer) clearInterval(this.keepAliveTimer);
+    if (this.stableTimer) clearTimeout(this.stableTimer);
+    this.stableTimer = null;
     this.attemptTimer = this.budgetTimer = this.silenceTimer = null;
     this.pingTimer = this.keepAliveTimer = null;
   }
@@ -97,7 +101,7 @@ export class Net {
     this.budgetTimer = setTimeout(() => {
       if (gen !== this.gen) return;
       this.gen++;
-      this.clearTimers();
+      this.teardown();
       this.setStatus('failed');
     }, NET.wakeBudgetMs);
     this.attempt(gen, start, NET.backoffStartMs);
@@ -107,8 +111,6 @@ export class Net {
     this.fetchImpl(`${this.o.urls.http}/health`).then(
       () => {
         if (gen !== this.gen) return;
-        if (this.budgetTimer) clearTimeout(this.budgetTimer);
-        this.budgetTimer = null;
         this.openSocket(gen);
       },
       () => {
@@ -128,7 +130,10 @@ export class Net {
     this.ws = ws;
     ws.onopen = () => {
       if (gen !== this.gen) return;
+      if (this.budgetTimer) clearTimeout(this.budgetTimer);
+      this.budgetTimer = null;
       this.setStatus('connected');
+      this.stableTimer = setTimeout(() => { this.nextDelay = 0; }, NET.stableConnectionMs);
       this.armSilence(gen);
       this.pingTimer = setInterval(() => this.send({ t: 'ping' }), NET.pingMs);
       this.keepAliveTimer = setInterval(() => { this.fetchImpl(`${this.o.urls.http}/health`).catch(() => {}); }, NET.keepAliveMs);
@@ -148,14 +153,24 @@ export class Net {
         this.setStatus('replaced');
         return;
       }
-      this.begin('reconnecting');
+      this.scheduleReconnect(gen);
     };
   }
 
   private armSilence(gen: number): void {
     if (this.silenceTimer) clearTimeout(this.silenceTimer);
     this.silenceTimer = setTimeout(() => {
-      if (gen === this.gen) this.begin('reconnecting');
+      if (gen === this.gen) this.scheduleReconnect(gen);
     }, NET.silenceMs);
+  }
+
+  /** Po zerwaniu: odczekaj bieżący backoff (rośnie, dopóki połączenie nie utrzyma się stabilnie), potem /health od nowa. */
+  private scheduleReconnect(gen: number): void {
+    const delay = this.nextDelay;
+    this.nextDelay = Math.min(Math.max(delay * 2, NET.backoffStartMs), NET.backoffMaxMs);
+    this.teardown();
+    this.setStatus('reconnecting');
+    if (delay === 0) { this.begin('reconnecting'); return; }
+    this.attemptTimer = setTimeout(() => { if (gen === this.gen) this.begin('reconnecting'); }, delay);
   }
 }

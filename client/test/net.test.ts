@@ -157,3 +157,40 @@ it('visibility visible with an open socket does nothing', async () => {
   await flush(); expect(fetchMock).toHaveBeenCalledTimes(1); expect(FakeWS.instances).toHaveLength(1);
   net.close();
 });
+
+it('rapid close loop after successful /health backs off with growing gaps', async () => {
+  const net = make(0); net.connect(); await flush();
+  const times: number[] = [];
+  let seen = 0;
+  for (let t = 0; t < 60_000; t += 100) {
+    while (seen < FakeWS.instances.length) { times.push(t); const w = FakeWS.instances[seen++]!; w.open(); w.serverClose(1008); }
+    await vi.advanceTimersByTimeAsync(100);
+  }
+  expect(times.length).toBeLessThan(12);
+  const gaps = times.slice(1).map((v, i) => v - times[i]!);
+  expect(gaps[1]!).toBeGreaterThan(gaps[0]!);
+  expect(gaps[gaps.length - 1]!).toBeGreaterThanOrEqual(7_900);
+  net.close();
+});
+
+it('backoff resets after a stable connection', async () => {
+  const net = make(0); await connected(net);
+  last().serverClose(1006);              // short-lived: next delay 0 first
+  await flush(); last().open();
+  last().serverClose(1006);              // second short-lived: waits 1 s
+  await flush(); expect(FakeWS.instances).toHaveLength(2);
+  await vi.advanceTimersByTimeAsync(1_000); expect(FakeWS.instances).toHaveLength(3);
+  last().open(); await runAlive(NET.stableConnectionMs + NET.pingMs);
+  last().serverClose(1006);
+  await flush(); expect(FakeWS.instances).toHaveLength(4);   // immediate again
+  net.close();
+});
+
+it('socket stuck CONNECTING -> failed at 90 s', async () => {
+  const net = make(0); net.connect(); await flush();
+  expect(FakeWS.instances).toHaveLength(1);                  // never opens
+  await vi.advanceTimersByTimeAsync(89_999); expect(statuses).toEqual(['waking']);
+  await vi.advanceTimersByTimeAsync(1); expect(statuses).toEqual(['waking', 'failed']);
+  expect(FakeWS.instances[0]!.readyState).toBe(3);
+  net.close();
+});

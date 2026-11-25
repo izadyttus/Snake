@@ -7,5 +7,6 @@ export const NET = {
   wakeBudgetMs: 90_000,
   backoffStartMs: 1_000,
   backoffMaxMs: 8_000,
+  stableConnectionMs: 5_000,
   replacedCloseCode: 4001,
 } as const;
