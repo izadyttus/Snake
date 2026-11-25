@@ -66,6 +66,7 @@ export class Ui {
   private copiedUntil = 0;
   private copiedTimer: ReturnType<typeof setTimeout> | null = null;
   private lastView: View | null = null;
+  private observer: ResizeObserver | null = null;
   inGame = false;
 
   constructor(root: HTMLElement, private readonly h: UiHandlers, private readonly cfg: GameConfig) {
@@ -88,9 +89,17 @@ export class Ui {
       el('header', { class: 'hud' }, this.turnEl, this.timerEl, el('button', { class: 'leave', text: 'Wyjdź', click: () => this.h.onLeave() })),
       this.boardWrap, this.playersEl, this.noteEl, this.controls);
     root.replaceChildren(this.screen, this.game, this.overlayEl);
+    // Plansza dopasowuje się do swojego obszaru: zmienia się on przy obrocie/zmianie okna, ale też gdy
+    // pojawiają się/znikają przyciski, komunikat czy wiersze graczy. Bez ResizeObserver: zdarzenia okna
+    // plus dopasowanie przy każdym stanie gry (playing()).
     const refit = (): void => this.fit();
-    window.addEventListener('resize', refit);
-    window.addEventListener('orientationchange', refit);
+    if (typeof ResizeObserver === 'function') {
+      this.observer = new ResizeObserver(refit);
+      this.observer.observe(this.boardWrap);
+    } else {
+      window.addEventListener('resize', refit);
+      window.addEventListener('orientationchange', refit);
+    }
   }
 
   /** Komunikat na cały ekran, np. „Budzę serwer…”, z opcjonalnym przyciskiem. */
@@ -208,12 +217,12 @@ export class Ui {
     const { snap } = view;
     const game = snap.game;
     if (!game) return;
-    if (!this.inGame) {
+    const entering = !this.inGame;
+    if (entering) {
       this.inGame = true;
       this.screen.hidden = true;
       this.screen.replaceChildren();
       this.game.hidden = false;
-      this.fit();
     }
     this.turnEl.textContent = `Tura ${Math.min(game.turn + 1, game.maxTurns)}/${game.maxTurns}`;
     const byId = new Map(snap.members.map(m => [m.id, m]));
@@ -237,6 +246,8 @@ export class Ui {
     this.noteEl.hidden = note === null;
     this.noteEl.textContent = note ?? '';
     this.controls.hidden = note !== null;
+    // dopiero po wypełnieniu HUD, listy graczy, komunikatu i przycisków obszar planszy ma ostateczny rozmiar
+    if (entering || !this.observer) this.fit();
     this.frame(view, view.animate ? 0 : 1, now);
   }
 
