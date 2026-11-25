@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: snake-server
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build -w server
+    startCommand: node server/dist/index.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+
+  - type: web
+    name: snake-client
+    runtime: static
+    buildCommand: npm ci && npm run build -w client
+    staticPublishPath: client/dist
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Pełny adres serwera ze schematem (https://...), bez ukośnika na końcu.
+      # Jeśli nazwa snake-server była zajęta, popraw wartość w panelu Render (patrz README).
+      - key: VITE_SERVER_URL
+        value: https://snake-server.onrender.com
