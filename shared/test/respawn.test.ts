@@ -27,8 +27,21 @@ describe('findRespawn', () => {
   });
   it('prefers far from other heads', () => {
     const s = makeState({ snakes: [{ id: 'b', body: [[1,1],[1,2],[1,3]], dir: 'up' }] });
-    const h = findRespawn(s, 3, DEFAULT_CONFIG, createRng(1))!.body[0]!;
-    expect(Math.abs(h.x - 1) + Math.abs(h.y - 1)).toBeGreaterThanOrEqual(20);
+    const occ = occupied(s);
+    const free = (c: { x: number; y: number }) => inBounds(c, DEFAULT_CONFIG) && !occ.has(key(c));
+    let best = 0;
+    for (let y = 0; y < 15; y++) for (let x = 0; x < 15; x++)
+      for (const dir of ['up', 'down', 'left', 'right'] as const) {
+        const head = { x, y };
+        let ahead = head; let ok = free(head) && free(step(head, opposite(dir)));
+        for (let i = 0; i < DEFAULT_CONFIG.respawnClear; i++) { ahead = step(ahead, dir); ok = ok && free(ahead); }
+        if (ok) best = Math.max(best, Math.abs(x - 1) + Math.abs(y - 1));
+      }
+    expect(best).toBeGreaterThan(20);
+    for (let seed = 0; seed < 5; seed++) {
+      const h = findRespawn(s, 3, DEFAULT_CONFIG, createRng(seed))!.body[0]!;
+      expect(Math.abs(h.x - 1) + Math.abs(h.y - 1)).toBe(best);
+    }
   });
   it('blocked cells are avoided', () => {
     const s = makeState({ snakes: [] });
@@ -49,5 +62,16 @@ describe('findRespawn', () => {
     const t0 = Date.now();
     expect(findRespawn(s, 5, cfg, createRng(1))).toBeNull();
     expect(Date.now() - t0).toBeLessThan(100);
+  });
+  it('fragmented board: candidates exist but no body path fits → null (and fast)', () => {
+    // columns x = 3, 7, 11 blocked → four free strips of 45 cells; length 46 can never fit
+    const s = makeState({ snakes: [] });
+    const blocked = new Set<string>();
+    for (const x of [3, 7, 11]) for (let y = 0; y < 15; y++) blocked.add(key({ x, y }));
+    const t0 = Date.now();
+    expect(findRespawn(s, 46, DEFAULT_CONFIG, createRng(1), blocked)).toBeNull();
+    expect(Date.now() - t0).toBeLessThan(100);
+    // sanity: the same board does accommodate a shorter snake
+    expect(findRespawn(s, 20, DEFAULT_CONFIG, createRng(1), blocked)).not.toBeNull();
   });
 });
