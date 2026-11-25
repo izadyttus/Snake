@@ -39,3 +39,11 @@ export const DEFAULT_CONFIG: GameConfig = {
     { body: [{ x: 7, y: 3 }, { x: 7, y: 2 }, { x: 7, y: 1 }], dir: 'down' },
   ],
 };
+
+export const INPUT_LIMITS = {
+  nickMaxWire: 64,
+  codeMaxWire: 8,
+  tokenMaxWire: 64,
+  nickMax: 16,
+  codeLength: 4,
+};

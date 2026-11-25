@@ -5,3 +5,5 @@ export * from './grid';
 export * from './penalty';
 export * from './respawn';
 export * from './engine';
+export * from './protocol';
+export * from './names';
