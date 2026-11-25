@@ -4,7 +4,7 @@
   "workspaces": ["shared", "server", "client"],
   "scripts": {
     "test": "npm test --workspaces --if-present",
-    "typecheck": "tsc -p shared && tsc -p server"
+    "typecheck": "tsc -p shared && tsc -p server && tsc -p client"
   },
   "devDependencies": {
     "fast-check": "^3.23.0",
