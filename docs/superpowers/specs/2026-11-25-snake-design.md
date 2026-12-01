@@ -166,6 +166,8 @@ Sukces: kilka partii w ciągu wieczoru, wejście do gry przez kliknięcie linku,
 
 Poniższy kierunek to propozycja. Wygląd jest główną wartością gry, a użytkownik nie widział jeszcze żadnej makiety. Dlatego po teście zasad, a przed dopracowaniem grafiki, użytkownik wybiera spośród 2–3 wariantów wyglądu (zrzuty lub klikalny prototyp). Dopiero wybrany wariant jest dopracowywany.
 
+**Wybór użytkownika (2026-12-01):** wariant A — neon na ciemnym tle (makieta `docs/superpowers/mockups/variant-a.html`), bez dodatkowych uwag. Odrzucone: B (papierowy, płaski), C (retro LCD). Opis poniżej obowiązuje.
+
 - **Styl:** neon na ciemnym tle — ciemna, delikatnie widoczna siatka, węże w żywych kolorach graczy (np. cyjan, magenta, limonka) z poświatą, inicjał gracza na głowie.
 - **Animacja tury:** po odsłonięciu wszystkie węże płynnie przesuwają się o pole (~300 ms). Wąż, który je, rośnie (ogon stoi w miejscu).
 - **Efekty:** rozbłysk cząsteczek przy zjedzeniu; rozpad węża na cząsteczki przy śmierci; „pojawianie się” przy odrodzeniu.
