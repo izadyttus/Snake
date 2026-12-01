@@ -126,6 +126,30 @@ it('confirmQuit runs onYes only after Tak', () => {
   expect(byText('Tak')).toBeUndefined();
 });
 
+it('confirmQuit does not stack a second dialog and reports whether one is open', () => {
+  expect(confirmQuit.isOpen(root)).toBe(false);
+  confirmQuit(root, () => {});
+  confirmQuit(root, () => {});
+  expect(root.querySelectorAll('.modal')).toHaveLength(1);
+  expect(confirmQuit.isOpen(root)).toBe(true);
+  byText('Nie')!.click();
+  expect(confirmQuit.isOpen(root)).toBe(false);
+});
+
+it('confirmQuit: Escape closes it like Nie, and only while open', () => {
+  const onYes = vi.fn();
+  const behind = vi.fn();
+  document.addEventListener('keydown', behind);
+  confirmQuit(root, onYes);
+  key('Escape');
+  expect(root.querySelector('.modal')).toBeNull();
+  expect(onYes).not.toHaveBeenCalled();
+  expect(behind).not.toHaveBeenCalled();
+  key('Escape');
+  expect(behind).toHaveBeenCalledTimes(1);
+  document.removeEventListener('keydown', behind);
+});
+
 it('over screen shows local actions', () => {
   const again = vi.fn();
   const fresh = vi.fn();

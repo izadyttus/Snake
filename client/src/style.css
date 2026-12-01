@@ -23,7 +23,7 @@ body {
   font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
   overflow: hidden;
 }
-#app { height: 100dvh; display: flex; flex-direction: column; }
+#app { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }   /* np. powiększona cyfra odliczania nie poszerza strony na telefonie */
 [hidden] { display: none !important; }
 
 button {

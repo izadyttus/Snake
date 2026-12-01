@@ -8,8 +8,10 @@
   ],
   "scripts": {
     "test": "npm test --workspaces --if-present",
-    "e2e": "playwright test -c e2e/playwright.config.ts",
-    "typecheck": "tsc -p shared && tsc -p server && tsc -p client"
+    "e2e": "npm run e2e:online && npm run e2e:local",
+    "typecheck": "tsc -p shared && tsc -p server && tsc -p client",
+    "e2e:online": "playwright test -c e2e/playwright.config.ts",
+    "e2e:local": "playwright test -c e2e/playwright.local.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

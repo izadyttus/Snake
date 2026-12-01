@@ -89,15 +89,34 @@ export class Curtain {
   };
 }
 
-/** Nakładka „Zakończyć partię?”: „Tak” zamyka ją i woła onYes, „Nie” tylko zamyka. */
+const QUIT_DIALOG = ':scope > .modal.quit';
+
+/**
+ * Nakładka „Zakończyć partię?”: „Tak” zamyka ją i woła onYes, „Nie” albo Escape tylko zamyka.
+ * Gdy nakładka jest już otwarta, drugie wywołanie tylko przenosi na nią fokus (bez drugiej warstwy).
+ */
 export function confirmQuit(root: HTMLElement, onYes: () => void): void {
-  const no = el('button', { text: 'Nie', click: () => dialog.remove() });
-  const dialog = el('div', { class: 'modal', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'quit-q' },
+  const open = root.querySelector<HTMLElement>(QUIT_DIALOG);
+  if (open) { open.querySelector<HTMLElement>('button:last-child')?.focus(); return; }
+  const win = root.ownerDocument.defaultView;
+  const close = (): void => { dialog.remove(); win?.removeEventListener('keydown', onKey, true); };
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    close();
+  };
+  const no = el('button', { text: 'Nie', click: close });
+  const dialog = el('div', { class: 'modal quit', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'quit-q' },
     el('div', { class: 'card' },
       el('p', { id: 'quit-q', class: 'msg', text: 'Zakończyć partię?' }),
       el('div', { class: 'row' },
-        el('button', { class: 'danger', text: 'Tak', click: () => { dialog.remove(); onYes(); } }),
+        el('button', { class: 'danger', text: 'Tak', click: () => { close(); onYes(); } }),
         no)));
+  win?.addEventListener('keydown', onKey, true);
   root.append(dialog);
   no.focus();
 }
+
+/** Czy nakładka „Zakończyć partię?” jest otwarta w `root`. */
+confirmQuit.isOpen = (root: HTMLElement): boolean => root.querySelector(QUIT_DIALOG) !== null;

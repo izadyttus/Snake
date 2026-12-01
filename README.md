@@ -22,8 +22,21 @@ Otwórz adres klienta w przeglądarce. Aby zagrać we dwójkę, otwórz drugą k
 npm test             # testy jednostkowe i integracyjne (shared, server, client)
 npm run typecheck    # sprawdzenie typów
 npx playwright install chromium   # jednorazowo, przed pierwszym e2e
-npm run e2e          # testy end-to-end w przeglądarce
+npm run e2e          # testy end-to-end w przeglądarce: wersja online, potem gra na jednym komputerze
+npm run e2e:online   # tylko wersja online (startuje serwer i klienta)
+npm run e2e:local    # tylko gra na jednym komputerze (buduje testowy snake.html, otwiera go z file://)
 ```
+
+## Gra na jednym komputerze
+
+Wariant bez internetu i bez serwera: 2–3 osoby przy jednym urządzeniu po kolei, za zasłoną, wybierają ruch; po wyborach wszystkich węże ruszają się naraz. Cała gra to jeden plik HTML (JS i CSS w środku).
+
+```
+npm install
+npm run build:local -w client    # tworzy client/dist-local/snake.html
+```
+
+Plik `client/dist-local/snake.html` otwiera się dwuklikiem (Chrome, Edge, Firefox) — można go skopiować gdziekolwiek, np. na pendrive. Nie wykonuje żadnych żądań sieciowych.
 
 ## Wdrożenie (Render, darmowy plan)
 
