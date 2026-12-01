@@ -19,6 +19,7 @@ export const UI = {
   copiedFeedbackMs: 1_500,             // jak długo „Skopiowano” zastępuje „Kopiuj link”
   msPerSecond: 1_000,
   minPlayersToStart: 2,
+  curtainLockMs: 400,                  // gra lokalna: zasłona nie daje się odsłonić tak długo po pojawieniu się
   // plansza — wymiary jako ułamek pola
   bodyWidth: 0.56,                     // grubość świecącego ciała
   coreWidth: 0.12,                     // jasny rdzeń wzdłuż ciała
