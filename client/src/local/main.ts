@@ -5,6 +5,7 @@ import { UI } from '../config';
 import { bindInput } from '../input';
 import { applySnapshot, type View } from '../store';
 import { Ui } from '../ui';
+import { PausableClock } from './clock';
 import { LocalGame } from './game';
 import { confirmQuit, Curtain, localStart } from './screens';
 
@@ -33,11 +34,13 @@ const ui = new Ui(app, {
     { label: 'Nowa gra', run: showStart },
   ],
 });
-const curtain = new Curtain(body, onReveal);
+const curtain = new Curtain(body, onReveal, () => confirmQuit(body, showStart));
 bindInput({ onDir, root: body, buttons: ui.controls });
 
 /** Otwarte „Zakończyć partię?” wstrzymuje grę: bez przejść etapów i bez wyborów pod nakładką. */
 const paused = (): boolean => confirmQuit.isOpen(body);
+/** Czas gry i planszy: stoi, gdy gra jest wstrzymana (odliczanie i animacja po „Nie” biegną dalej, nie przeskakują). */
+const clock = new PausableClock(() => performance.now());
 
 function seed(): number {
   return crypto.getRandomValues(new Uint32Array(1))[0]!;
@@ -45,7 +48,8 @@ function seed(): number {
 
 function play(players: string[]): void {
   nicks = players;
-  game = new LocalGame(players, { cfg, rng: createRng(seed()), now: () => performance.now(), lockMs: UI.curtainLockMs });
+  game = new LocalGame(players, { cfg, rng: createRng(seed()), now: () => clock.now(),
+    lockMs: UI.curtainLockMs, resultMs: UI.localResultMs });
   view = null;
   startEl.hidden = true;
   app.hidden = false;
@@ -64,7 +68,7 @@ function showStart(): void {
 /** Widok zgodny z etapem gry: plansza/wyniki przez Ui, zasłona przy etapie `curtain`. */
 function sync(): void {
   if (!game) return;
-  const now = performance.now();
+  const now = clock.now();
   view = applySnapshot(view, game.snapshot(), now);
   ui.room(view, now);
   const st = game.stage;
@@ -84,7 +88,7 @@ function hideCurtain(): void {
 }
 
 function onReveal(): void {
-  if (game?.reveal()) sync();
+  if (game && !paused() && game.reveal()) sync();
 }
 
 function onDir(dir: Dir): void {
@@ -96,8 +100,9 @@ function onConfirm(): void {
 }
 
 function loop(): void {
+  clock.setPaused(paused());
   if (game && !paused() && game.tick()) sync();
-  if (view && ui.inGame) ui.frame(view, performance.now());
+  if (view && ui.inGame) ui.frame(view, clock.now());
   requestAnimationFrame(loop);
 }
 

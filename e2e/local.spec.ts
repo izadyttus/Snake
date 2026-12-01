@@ -115,6 +115,45 @@ test('quit dialog: no stacking, Escape closes, Tak goes to start', async ({ page
   await expect(curtain(page)).toBeHidden();
 });
 
+test('turn result stays on screen before the next curtain; HUD names the chooser', async ({ page }) => {
+  await start(page, ['Ania', 'Bartek']);
+  await reveal(page, 'Ania', 1);
+  await expect(page.locator('.hud .chooser')).toHaveText('Wybiera: Ania');
+  await confirmBtn(page).click();
+  await reveal(page, 'Bartek', 1);
+  await expect(page.locator('.hud .chooser')).toHaveText('Wybiera: Bartek');
+  await confirmBtn(page).click();
+  await page.waitForTimeout(700);
+  await expect(curtain(page)).toBeHidden();
+  await expect(page.locator('.hud .chooser')).toBeHidden();
+  await expect(curtain(page).locator('.nick')).toHaveText('Ania');
+  await expect(curtain(page)).toBeVisible();
+});
+
+test('curtain: Zakończ partię quits without revealing the board', async ({ page }) => {
+  await start(page);
+  await expect(curtain(page)).toBeVisible();
+  await curtain(page).getByRole('button', { name: 'Zakończ partię' }).click();
+  await page.getByRole('button', { name: 'Nie' }).click();
+  await expect(curtain(page)).toBeVisible();
+  await curtain(page).getByRole('button', { name: 'Zakończ partię' }).click();
+  await page.getByRole('button', { name: 'Tak' }).click();
+  await expect(page.getByRole('button', { name: 'Graj' })).toBeVisible();
+  await expect(curtain(page)).toBeHidden();
+});
+
+test('quit dialog pauses the countdown clock', async ({ page }) => {
+  await start(page);
+  await expect(page.locator('.countdown')).toHaveText('3');
+  await page.getByRole('button', { name: 'Zakończ partię' }).click();
+  await page.waitForTimeout(3500);
+  await page.getByRole('button', { name: 'Nie' }).click();
+  await expect(curtain(page)).toBeHidden();
+  await expect(page.locator('.countdown')).toBeVisible();
+  await expect(page.locator('.countdown')).not.toHaveText('1');
+  await expect(curtain(page)).toBeVisible();
+});
+
 test.describe('phone', () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
 

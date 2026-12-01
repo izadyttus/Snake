@@ -44,7 +44,8 @@ export function localStart(root: HTMLElement, onPlay: (nicks: string[]) => void)
 
 /**
  * Zasłona między graczami: zakrywa cały ekran gry. Przycisk „Pokaż planszę” albo Enter/Spacja (bez przytrzymania)
- * wołają onReveal — o tym, czy zasłonę wolno już zdjąć (blokada), decyduje wołający.
+ * wołają onReveal — o tym, czy zasłonę wolno już zdjąć (blokada), decyduje wołający. „Zakończ partię” (onQuit)
+ * pozwala wyjść bez odsłaniania planszy.
  */
 export class Curtain {
   private readonly el: HTMLElement;
@@ -52,7 +53,7 @@ export class Curtain {
   private readonly nickEl: HTMLElement;
   private readonly button: HTMLElement;
 
-  constructor(private readonly root: HTMLElement, private readonly onReveal: () => void) {
+  constructor(private readonly root: HTMLElement, private readonly onReveal: () => void, onQuit?: () => void) {
     this.turnEl = el('p', { class: 'curtain-turn' });
     this.nickEl = el('span', { class: 'nick' });
     this.button = el('button', { class: 'primary', text: 'Pokaż planszę', click: () => this.onReveal() });
@@ -60,7 +61,8 @@ export class Curtain {
       el('div', { class: 'curtain-box' },
         this.turnEl,
         el('p', { class: 'curtain-who' }, el('span', { class: 'curtain-label', text: 'Kolej:' }), el('span', { class: 'swatch' }), this.nickEl),
-        this.button));
+        this.button,
+        ...(onQuit ? [el('button', { class: 'curtain-quit', text: 'Zakończ partię', click: () => onQuit() })] : [])));
     // faza przechwytywania na oknie: klawisz nie dociera do sterowania ani do „Zatwierdź” pod zasłoną
     root.ownerDocument.defaultView?.addEventListener('keydown', this.onKey, true);
   }
@@ -83,6 +85,9 @@ export class Curtain {
 
   private readonly onKey = (e: KeyboardEvent): void => {
     if (!this.visible || !isConfirmKey(e)) return;
+    // inne przyciski (np. „Zakończ partię”, „Nie” w nakładce nad zasłoną) obsługują Enter/Spację same
+    const t = e.target;
+    if (t instanceof Element && t !== this.button && t.closest('button')) return;
     e.preventDefault();             // bez natywnego „kliknięcia” przycisku z fokusem
     e.stopImmediatePropagation();
     if (!e.repeat) this.onReveal();

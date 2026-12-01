@@ -12,6 +12,23 @@ export const NET = {
   replacedCloseCode: 4001,
 } as const;
 
+// Efekty cząsteczkowe planszy.
+const PARTICLES = {
+  max: 300,            // limit cząsteczek naraz
+  ateApple: 12,        // rozbłysk przy zjedzeniu: cząsteczki w kolorze jabłka
+  ateSnake: 12,        // … i w kolorze węża
+  diedPerSegment: 6,   // rozpad: na każdy segment ciała z poprzedniego stanu
+  respawn: 18,         // pierścień przy odrodzeniu
+  lifeMs: 700,
+  lifeJitter: 0.5,     // życie losowane z [lifeMs·(1-j), lifeMs]
+  speed: 4,            // pola na sekundę (maksymalnie)
+  minSpeed: 0.25,      // ułamek prędkości maksymalnej
+  drag: 2.5,           // wygaszanie prędkości na sekundę
+  size: 0.09,          // promień (ułamek pola)
+  shrink: 0.5,         // pod koniec życia promień maleje o ten ułamek
+  maxDtMs: 100,        // dłuższa przerwa między klatkami (karta w tle) liczy się jak tyle
+} as const;
+
 // Liczby interfejsu klienta (oprawa neonowa, wariant A).
 export const UI = {
   boardAnimMs: DEFAULT_CONFIG.animMs,  // przesunięcie po rozstrzygniętej turze (serwer nie przesyła swojej konfiguracji)
@@ -20,6 +37,9 @@ export const UI = {
   msPerSecond: 1_000,
   minPlayersToStart: 2,
   curtainLockMs: 400,                  // gra lokalna: zasłona nie daje się odsłonić tak długo po pojawieniu się
+  // gra lokalna: po ostatnim „Zatwierdź” plansza zostaje odsłonięta na przesunięcie i pełne życie cząsteczek
+  // (rozbłysk zjedzenia startuje dopiero po przesunięciu), dopiero potem zasłona
+  localResultMs: DEFAULT_CONFIG.animMs + PARTICLES.lifeMs,
   // plansza — wymiary jako ułamek pola
   bodyWidth: 0.56,                     // grubość świecącego ciała
   coreWidth: 0.12,                     // jasny rdzeń wzdłuż ciała
@@ -47,21 +67,7 @@ export const UI = {
   core: '#ffffff',
   arrow: '#ffffff',
   // efekty
-  particles: {
-    max: 300,            // limit cząsteczek naraz
-    ateApple: 12,        // rozbłysk przy zjedzeniu: cząsteczki w kolorze jabłka
-    ateSnake: 12,        // … i w kolorze węża
-    diedPerSegment: 6,   // rozpad: na każdy segment ciała z poprzedniego stanu
-    respawn: 18,         // pierścień przy odrodzeniu
-    lifeMs: 700,
-    lifeJitter: 0.5,     // życie losowane z [lifeMs·(1-j), lifeMs]
-    speed: 4,            // pola na sekundę (maksymalnie)
-    minSpeed: 0.25,      // ułamek prędkości maksymalnej
-    drag: 2.5,           // wygaszanie prędkości na sekundę
-    size: 0.09,          // promień (ułamek pola)
-    shrink: 0.5,         // pod koniec życia promień maleje o ten ułamek
-    maxDtMs: 100,        // dłuższa przerwa między klatkami (karta w tle) liczy się jak tyle
-  },
+  particles: PARTICLES,
   respawnScaleFrom: 0.3, // pojawienie się: grubość rośnie od tej skali do 1
   // licznik tury (SVG)
   timerRing: { size: 48, radius: 20, stroke: 4 },

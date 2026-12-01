@@ -87,6 +87,7 @@ export class Ui {
   private readonly playersEl: HTMLElement;
   private readonly noteEl: HTMLElement;
   private readonly confirmEl: HTMLElement | null = null;
+  private readonly chooserEl: HTMLElement | null = null;   // gra lokalna: „Wybiera: X” w pasku u góry
   private copiedUntil = 0;
   private copiedTimer: ReturnType<typeof setTimeout> | null = null;
   private lastView: View | null = null;
@@ -124,10 +125,11 @@ export class Ui {
       // po kliknięciu bez fokusu: przytrzymany Enter nie „klika” go ponownie za następnego gracza
       this.confirmEl = el('button', { class: 'primary confirm', text: 'Zatwierdź', click: e => { (e.currentTarget as HTMLElement).blur(); confirm(); } });
       below = el('div', { class: 'actions' }, this.controls, this.confirmEl);
+      this.chooserEl = el('div', { class: 'chooser', hidden: true });
       root.ownerDocument.addEventListener('keydown', e => this.confirmKey(e, confirm));
     }
     this.game = el('section', { class: 'game', hidden: true },
-      el('header', { class: 'hud' }, this.turnEl, this.timerEl, el('button', { class: 'leave', text: mode.leaveLabel, click: () => this.h.onLeave() })),
+      el('header', { class: 'hud' }, this.turnEl, ...(this.chooserEl ? [this.chooserEl] : []), this.timerEl, el('button', { class: 'leave', text: mode.leaveLabel, click: () => this.h.onLeave() })),
       this.boardWrap,
       el('aside', { class: 'side' }, el('h2', { text: 'Gracze' }), this.playersEl, this.noteEl,
         el('p', { class: 'keys', text: h.onConfirm ? 'Sterowanie: strzałki lub WASD, Enter — zatwierdź' : 'Sterowanie: strzałki lub WASD' })),
@@ -320,6 +322,12 @@ export class Ui {
     this.noteEl.textContent = note ?? '';
     this.controls.hidden = note !== null || !mine;
     if (this.confirmEl) this.confirmEl.hidden = this.controls.hidden;
+    if (this.chooserEl) {
+      const nick = mine ? byId.get(mine.id)?.nick ?? '?' : '';
+      this.chooserEl.hidden = this.controls.hidden;
+      this.chooserEl.textContent = this.controls.hidden ? '' : `Wybiera: ${nick}`;
+      if (mine) this.chooserEl.style.setProperty('--c', colorOf(view, mine.id));
+    }
     // podświetlony przycisk = kierunek, który zostanie wykonany (przeciwny pokazany jako „prosto”)
     const picked = mine && game.myChoice !== null ? shownChoice(game.myChoice, mine.dir) : null;
     for (const b of this.controls.querySelectorAll<HTMLElement>('[data-dir]')) b.classList.toggle('on', b.dataset.dir === picked);

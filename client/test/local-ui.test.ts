@@ -6,6 +6,7 @@ import { applySnapshot } from '../src/store';
 import { Ui, type UiHandlers, type UiMode } from '../src/ui';
 
 const LOCK = 400;
+const RESULT = 1000;
 let t = 0;
 let root: HTMLElement;
 
@@ -21,7 +22,7 @@ function handlers(extra: Partial<UiHandlers> = {}): UiHandlers {
   return { onCreate() {}, onJoin() {}, onRetry() {}, onStart() {}, onLeave() {}, linkFor: c => c, ...extra };
 }
 function game(cfg: GameConfig = DEFAULT_CONFIG): LocalGame {
-  return new LocalGame(['Ola', 'Kuba'], { cfg, rng: createRng(1), now: () => t, lockMs: LOCK });
+  return new LocalGame(['Ola', 'Kuba'], { cfg, rng: createRng(1), now: () => t, lockMs: LOCK, resultMs: RESULT });
 }
 function choosing(g: LocalGame): LocalGame {
   t += DEFAULT_CONFIG.countdownMs;
@@ -94,6 +95,42 @@ it('local mode hides timer and shows confirm', () => {
   expect(onConfirm).toHaveBeenCalledTimes(3);
 });
 
+it('local mode: HUD names the player who is choosing (text only)', () => {
+  const ui = new Ui(root, handlers({ onConfirm() {} }), DEFAULT_CONFIG, LOCAL);
+  const g = new LocalGame(['<i>Ola</i>', 'Kuba'], { cfg: DEFAULT_CONFIG, rng: createRng(1), now: () => t, lockMs: LOCK, resultMs: RESULT });
+  ui.room(view(g), t);   // countdown: nobody chooses
+  const chooser = root.querySelector<HTMLElement>('.hud .chooser')!;
+  expect(chooser.hidden).toBe(true);
+  choosing(g);
+  ui.room(view(g), t);
+  expect(chooser.hidden).toBe(false);
+  expect(chooser.textContent).toBe('Wybiera: <i>Ola</i>');
+  expect(chooser.querySelector('i')).toBeNull();
+});
+
+it('online mode has no chooser label', () => {
+  new Ui(root, handlers(), DEFAULT_CONFIG);
+  expect(root.querySelector('.hud .chooser')).toBeNull();
+});
+
+it('curtain has Zakończ partię calling onQuit; Enter on it or in a dialog does not reveal', () => {
+  const onReveal = vi.fn();
+  const onQuit = vi.fn();
+  const c = new Curtain(root, onReveal, onQuit);
+  c.show(1, 100, 'Ola', '#0ff');
+  const quit = byText('Zakończ partię')!;
+  expect(quit.closest('.curtain')).not.toBeNull();
+  quit.click();
+  expect(onQuit).toHaveBeenCalledTimes(1);
+  quit.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  confirmQuit(document.body, () => {});
+  byText('Nie')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  expect(onReveal).not.toHaveBeenCalled();
+  byText('Nie')!.click();
+  key('Enter');
+  expect(onReveal).toHaveBeenCalledTimes(1);
+});
+
 it('local mode: no spectator note and no buttons when nobody is choosing', () => {
   const onConfirm = vi.fn();
   const ui = new Ui(root, handlers({ onConfirm }), DEFAULT_CONFIG, LOCAL);
@@ -160,7 +197,7 @@ it('over screen shows local actions', () => {
   t += LOCK;
   g.reveal();
   g.confirm();
-  t += DEFAULT_CONFIG.animMs;
+  t += RESULT;
   g.tick();
   expect(g.stage.t).toBe('over');
   ui.room(view(g), t);

@@ -7,9 +7,10 @@ beforeEach(() => { t = 0; });
 
 const NICKS = ['Ala', 'Bob', 'Cyd'];
 const LOCK = 400;
+const RESULT = 1000;   // slide + time for the turn's effects before the curtain
 
 function make(n: number, cfg: GameConfig = DEFAULT_CONFIG): LocalGame {
-  return new LocalGame(NICKS.slice(0, n), { cfg, rng: createRng(1), now: () => t, lockMs: LOCK });
+  return new LocalGame(NICKS.slice(0, n), { cfg, rng: createRng(1), now: () => t, lockMs: LOCK, resultMs: RESULT });
 }
 function toCurtain(g: LocalGame): LocalGame {
   t += DEFAULT_CONFIG.countdownMs;
@@ -37,7 +38,7 @@ function head(g: LocalGame, id: string) {
   return g.snapshot().game!.snakes.find(s => s.id === id)!.body[0];
 }
 function afterAnim(g: LocalGame): LocalGame {
-  t += DEFAULT_CONFIG.animMs;
+  t += RESULT;
   g.tick();
   return g;
 }
@@ -127,6 +128,18 @@ it('last confirm resolves exactly one turn', () => {
   expect(g.snapshot().game!.chosen).toEqual([]);
 });
 
+it('board with the turn result stays visible for resultMs before the next curtain', () => {
+  const g = playTurn(make(2), [null, null]);
+  t += DEFAULT_CONFIG.animMs;
+  expect(g.tick()).toBe(false);
+  t += RESULT - DEFAULT_CONFIG.animMs - 1;
+  expect(g.tick()).toBe(false);
+  expect(g.stage.t).toBe('animating');
+  t += 1;
+  expect(g.tick()).toBe(true);
+  expect(g.stage).toEqual({ t: 'curtain', player: 'p1' });
+});
+
 it('confirm without choice goes straight', () => {
   const g = playTurn(make(2), [null, null]);
   expect(head(g, 'p1')).toEqual({ x: 4, y: 4 });
@@ -168,10 +181,23 @@ it('all dead resolves by itself after animation', () => {
   };
   const g = playTurn(make(2, cfg), [null, null]);
   expect(g.snapshot().game!.snakes.every(s => !s.alive)).toBe(true);
-  t += cfg.animMs;
+  t += RESULT - 1;
+  expect(g.tick()).toBe(false);
+  t += 1;
   expect(g.tick()).toBe(true);
   expect(g.stage).toEqual({ t: 'animating' });
   expect(g.snapshot().game!.turn).toBe(2);
+});
+
+it('game over also waits resultMs', () => {
+  const g = make(2, { ...DEFAULT_CONFIG, maxTurns: 1 });
+  playTurn(g, [null, null]);
+  t += RESULT - 1;
+  g.tick();
+  expect(g.stage.t).toBe('animating');
+  t += 1;
+  g.tick();
+  expect(g.stage).toEqual({ t: 'over' });
 });
 
 it('game ends after maxTurns with results', () => {
@@ -208,5 +234,5 @@ it('three players choose in order p1, p2, p3', () => {
 
 it('rejects fewer than 2 or more than 3 players', () => {
   expect(() => make(1)).toThrow();
-  expect(() => new LocalGame(['a', 'b', 'c', 'd'], { cfg: DEFAULT_CONFIG, rng: createRng(1), now: () => t, lockMs: LOCK })).toThrow();
+  expect(() => new LocalGame(['a', 'b', 'c', 'd'], { cfg: DEFAULT_CONFIG, rng: createRng(1), now: () => t, lockMs: LOCK, resultMs: RESULT })).toThrow();
 });

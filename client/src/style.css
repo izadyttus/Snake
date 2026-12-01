@@ -113,7 +113,11 @@ input::placeholder { color: var(--muted); }
 .timer .lbl { color: var(--muted); font-size: .85rem; white-space: nowrap; }
 .timer.low { --tc: var(--warn); }
 .timer.idle svg, .timer.idle .lbl { visibility: hidden; }
-.hud .leave { flex: none; padding: 6px 14px; }
+.hud .chooser {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-weight: 700; color: var(--c, var(--text)); text-shadow: 0 0 10px var(--c, transparent);
+}
+.hud .leave { flex: none; padding: 6px 14px; margin-left: auto; }
 .hud .leave:hover { border-color: var(--danger); color: var(--danger); box-shadow: 0 0 12px rgba(255, 107, 129, .35); }
 
 .board-wrap { grid-area: board; position: relative; min-height: 0; min-width: 0; }
@@ -240,6 +244,8 @@ button.danger:hover:not(:disabled) { border-color: var(--danger); color: var(--d
 .curtain-who .swatch { width: 16px; height: 16px; background: var(--c); }
 .curtain-who .nick { color: var(--c); text-shadow: 0 0 12px var(--c), 0 0 28px color-mix(in srgb, var(--c) 50%, transparent); }
 .curtain .primary { min-width: 220px; padding: 12px 24px; font-size: 1.05rem; }
+.curtain .curtain-quit { padding: 6px 14px; font-size: .85rem; }
+.curtain .curtain-quit:hover { border-color: var(--danger); color: var(--danger); box-shadow: 0 0 12px rgba(255, 107, 129, .35); }
 
 .modal {
   position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 16px;

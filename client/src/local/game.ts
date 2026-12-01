@@ -8,7 +8,11 @@ export type LocalStage =
   | { t: 'choosing'; player: string }
   | { t: 'animating' }
   | { t: 'over' };
-export interface LocalOpts { cfg: GameConfig; rng: Rng; now(): number; lockMs: number }
+export interface LocalOpts {
+  cfg: GameConfig; rng: Rng; now(): number;
+  lockMs: number;     // jak długo zasłona nie daje się odsłonić
+  resultMs: number;   // jak długo po ostatnim zatwierdzeniu plansza z wynikiem tury jest widoczna (przesunięcie + efekty)
+}
 
 const MIN_PLAYERS = 2;
 let gameSeq = 0;
@@ -68,7 +72,7 @@ export class LocalGame {
       this.nextPlayerOrResolve(0);
       return true;
     }
-    if (st.t === 'animating' && elapsed >= this.o.cfg.animMs) {
+    if (st.t === 'animating' && elapsed >= this.o.resultMs) {
       if (this.state.over) this.enter({ t: 'over' });
       else this.nextPlayerOrResolve(0);
       return true;
