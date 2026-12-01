@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snake — warianty wyglądu</title>
+<style>
+  :root { --bg: #f5f5f4; --text: #1c1917; --muted: #57534e; --card: #ffffff; --line: #e7e5e4; color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { max-width: 1500px; margin: 0 auto; padding: 24px 16px 8px; }
+  h1 { margin: 0 0 4px; font-size: 1.6rem; }
+  header p { margin: 0; color: var(--muted); max-width: 70ch; }
+  .tabs { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .tabs button { font: inherit; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); cursor: pointer; }
+  .tabs button[aria-pressed="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
+  main { max-width: 1500px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .v { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .v h2 { margin: 0; font-size: 1.1rem; }
+  .v p { margin: 0; color: var(--muted); font-size: .92rem; }
+  .v a { color: inherit; font-size: .9rem; }
+  /* Podgląd: strona renderowana w stałej szerokości i pomniejszona do szerokości kolumny */
+  .frame { position: relative; width: 100%; overflow: hidden; border-radius: 10px; border: 1px solid var(--line); background: #ddd; }
+  .frame iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; }
+  body.phone .frame { max-width: 375px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Snake — trzy warianty wyglądu</h1>
+  <p>Ta sama sytuacja w każdym wariancie: tura 37/100, zostało 6 s z 10, trzech graczy (Ania — Ty, już wybrała ruch; Bartek i Celina jeszcze myślą), dwa jabłka.
+     Przełącz podgląd na telefon, żeby zobaczyć przyciski kierunku. Każdy wariant można też otworzyć w pełnym oknie.</p>
+  <div class="tabs" role="group" aria-label="Szerokość podglądu">
+    <button data-w="1100" aria-pressed="true">Komputer</button>
+    <button data-w="375" aria-pressed="false">Telefon (375 px)</button>
+  </div>
+</header>
+<main>
+  <section class="v">
+    <h2>A — Neon na ciemnym tle</h2>
+    <p>Kierunek ze specu: świecące węże w kolorach cyjan / magenta / limonka, ledwo widoczna siatka, okrągły licznik z poświatą.</p>
+    <div class="frame"><iframe src="variant-a.html" title="Wariant A"></iframe></div>
+    <a href="variant-a.html" target="_blank" rel="noopener">Otwórz wariant A w pełnym oknie</a>
+  </section>
+  <section class="v">
+    <h2>B — Jasny, „papierowy”</h2>
+    <p>Zeszyt w kratkę, płaskie kolory, grube kontury i twarde cienie; licznik jako znikający wycinek koła.</p>
+    <div class="frame"><iframe src="variant-b.html" title="Wariant B"></iframe></div>
+    <a href="variant-b.html" target="_blank" rel="noopener">Otwórz wariant B w pełnym oknie</a>
+  </section>
+  <section class="v">
+    <h2>C — Retro LCD (propozycja wykonawcy)</h2>
+    <p>Hołd dla „Węża” z Nokii: zielonkawy monochromatyczny ekran, piksele, gracze rozróżnieni wzorem zamiast koloru, krzyżak na telefonie.</p>
+    <div class="frame"><iframe src="variant-c.html" title="Wariant C"></iframe></div>
+    <a href="variant-c.html" target="_blank" rel="noopener">Otwórz wariant C w pełnym oknie</a>
+  </section>
+</main>
+<script>
+  const H = { 1100: 760, 375: 760 };
+  let w = 1100;
+  function layout() {
+    document.body.classList.toggle('phone', w === 375);
+    document.querySelectorAll('.frame').forEach(f => {
+      const ifr = f.querySelector('iframe');
+      const scale = Math.min(1, f.clientWidth / w);
+      ifr.style.width = w + 'px';
+      ifr.style.height = H[w] + 'px';
+      ifr.style.transform = `scale(${scale})`;
+      f.style.height = Math.round(H[w] * scale) + 'px';
+    });
+  }
+  document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => {
+    w = Number(b.dataset.w);
+    document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    layout();
+  }));
+  window.addEventListener('resize', layout);
+  layout();
+</script>
+</body>
+</html>

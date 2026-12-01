@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snake — wariant C: retro LCD</title>
+<style>
+  :root {
+    --case: #2d3135;
+    --case2: #3a3f44;
+    --lcd: #b7c49a;
+    --lcd2: #a9b78a;
+    --px: #1e2716;    /* najciemniejszy piksel */
+    --px2: #4b5a36;
+    --px3: #8a9a6a;
+    --label: #c9ccd1;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: repeating-linear-gradient(135deg, var(--case) 0 6px, #2a2e32 6px 12px);
+    color: var(--px);
+    font: 15px/1.35 Consolas, "Lucida Console", "Courier New", monospace;
+  }
+  .device {
+    max-width: 980px; margin: 16px auto; padding: 18px; border-radius: 22px;
+    background: linear-gradient(180deg, var(--case2), var(--case));
+    box-shadow: 0 2px 0 rgba(255,255,255,.08) inset, 0 18px 40px rgba(0,0,0,.5);
+    display: grid; gap: 14px;
+    grid-template-columns: minmax(0, 1fr) 270px;
+    grid-template-areas: "brand brand" "screen side" "caption caption";
+  }
+  .brand { grid-area: brand; display: flex; align-items: center; justify-content: space-between; color: var(--label);
+    letter-spacing: .3em; text-transform: uppercase; font-size: .75rem; }
+  .brand .led { width: 8px; height: 8px; border-radius: 50%; background: #e24a3b; box-shadow: 0 0 6px #e24a3b; display: inline-block; margin-right: 8px; }
+  .lcd {
+    background: var(--lcd); border-radius: 6px; padding: 10px;
+    box-shadow: 0 0 0 6px #1b1e21, 0 0 0 8px #4a5056, inset 0 0 18px rgba(30, 39, 22, .35);
+    text-transform: uppercase;
+  }
+  .screen { grid-area: screen; display: flex; flex-direction: column; gap: 8px; }
+  .hud { display: flex; align-items: center; gap: 12px; font-weight: 700; letter-spacing: .08em; }
+  .hud .turn { font-size: 1.05rem; }
+  .timer { flex: 1; display: flex; align-items: center; gap: 8px; }
+  .timer svg { width: 40px; height: 40px; shape-rendering: crispEdges; }
+  button {
+    font: inherit; text-transform: uppercase; letter-spacing: .08em; cursor: pointer; touch-action: manipulation;
+    color: var(--px); background: var(--lcd2); border: 2px solid var(--px); border-radius: 0; padding: 4px 10px;
+  }
+  .board { width: min(100%, calc(100vh - 235px)); min-width: 240px; aspect-ratio: 1; display: block; margin: 0 auto;
+    shape-rendering: crispEdges; border: 2px solid var(--px); }
+
+  .side { grid-area: side; align-self: start; }
+  .side h2 { margin: 0 0 6px; font-size: .85rem; letter-spacing: .2em; border-bottom: 2px solid var(--px); padding-bottom: 4px; }
+  .players { list-style: none; margin: 0; padding: 0; }
+  .players li { display: flex; align-items: center; gap: 8px; padding: 6px 0; min-width: 0; }
+  .players li.me::before { content: "▶"; font-size: .7rem; margin-left: -2px; }
+  .players li:not(.me)::before { content: "▶"; font-size: .7rem; visibility: hidden; }
+  .sw { flex: none; width: 20px; height: 20px; }
+  .nick { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+  .nick small { font-weight: 400; }
+  .len { flex: none; font-variant-numeric: tabular-nums; font-weight: 700; }
+  .len::before { content: "×"; font-weight: 400; margin-right: 1px; }
+  .state { flex: none; font-size: .72rem; padding: 1px 5px; border: 1.5px solid var(--px); }
+  .state.done { background: var(--px); color: var(--lcd); }
+  .state.wait { border-style: dotted; color: var(--px2); animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: .35; } }
+  .hint { margin: 10px 0 0; font-size: .75rem; color: var(--px2); }
+
+  .controls { display: none; }
+  .caption { grid-area: caption; margin: 0; color: var(--label); font-size: .78rem; text-align: center; line-height: 1.45; }
+
+  @media (max-width: 700px) {
+    .device { margin: 0; border-radius: 0; padding: 12px 16px; gap: 12px;
+      grid-template-columns: minmax(0, 1fr); grid-template-areas: "brand" "screen" "side" "controls" "caption"; }
+    .lcd { padding: 8px; }
+    .board { width: 100%; min-width: 0; }
+    .side h2, .hint, .nick small { display: none; }
+    .players li { padding: 3px 0; }
+    /* krzyżak jak w konsolce */
+    .controls { grid-area: controls; display: grid; justify-content: center; gap: 0;
+      grid-template-areas: ". up ." "left mid right" ". down ."; grid-template-columns: repeat(3, 60px); grid-template-rows: repeat(3, 52px); }
+    .controls::after { content: ""; grid-area: mid; background: #15181b; }
+    .dir { background: #15181b; color: var(--label); border: 0; border-radius: 6px; font-size: 1.4rem; padding: 0;
+      box-shadow: 0 3px 0 #000; }
+    .dir.on { background: #000; color: var(--lcd); }
+    .up { grid-area: up; border-radius: 6px 6px 0 0; } .down { grid-area: down; border-radius: 0 0 6px 6px; }
+    .left { grid-area: left; border-radius: 6px 0 0 6px; } .right { grid-area: right; border-radius: 0 6px 6px 0; }
+  }
+</style>
+</head>
+<body>
+<div class="device">
+  <div class="brand"><span><span class="led"></span>Snake</span><span>Pokój KRET</span></div>
+
+  <section class="screen lcd">
+    <header class="hud">
+      <span class="turn">Tura 37/100</span>
+      <span class="timer"><svg id="timer" viewBox="0 0 48 48" aria-hidden="true"></svg><span>6 s</span></span>
+      <button class="leave">Wyjdź</button>
+    </header>
+    <svg class="board" id="board" viewBox="0 0 15 15" role="img" aria-label="Plansza 15×15"></svg>
+  </section>
+
+  <aside class="side lcd">
+    <h2>Gracze</h2>
+    <ul class="players">
+      <li class="me"><svg class="sw" viewBox="0 0 1 1" data-p="0"></svg><span class="nick">Ania <small>(ty)</small></span><span class="len">7</span><span class="state done">wybrał</span></li>
+      <li><svg class="sw" viewBox="0 0 1 1" data-p="1"></svg><span class="nick">Bartek</span><span class="len">5</span><span class="state wait">myśli</span></li>
+      <li><svg class="sw" viewBox="0 0 1 1" data-p="2"></svg><span class="nick">Celina</span><span class="len">9</span><span class="state wait">myśli</span></li>
+    </ul>
+    <p class="hint">Strzałki / WASD</p>
+  </aside>
+
+  <div class="controls">
+    <button class="dir up on" aria-label="w górę">▲</button>
+    <button class="dir left" aria-label="w lewo">◀</button>
+    <button class="dir down" aria-label="w dół">▼</button>
+    <button class="dir right" aria-label="w prawo">▶</button>
+  </div>
+
+  <p class="caption">Makieta · Wariant C — retro LCD (pomysł wykonawcy): hołd dla „Węża” z telefonów Nokii. Monochromatyczny zielonkawy ekran i piksele;
+    gracze rozróżnieni <b>wzorem</b> (pełny / kratka / obrys), a nie kolorem — czytelne także dla osób z zaburzeniami widzenia barw.
+    Licznik czasu z 10 kresek, na telefonie krzyżak jak w konsolce.</p>
+</div>
+
+<script>
+const PX = '#1e2716', PX2 = '#4b5a36', LCD = '#b7c49a';
+const snakes = [
+  { label: 'A', me: true, choice: [0, -1], body: [[6,4],[5,4],[4,4],[3,4],[3,5],[3,6],[3,7]] },
+  { label: 'B', body: [[10,9],[11,9],[12,9],[12,10],[12,11]] },
+  { label: 'C', body: [[7,10],[7,11],[7,12],[6,12],[5,12],[4,12],[3,12],[2,12],[2,11]] },
+];
+const apples = [[9,4],[11,6]];
+const N = 15, NS = 'http://www.w3.org/2000/svg';
+const add = (parent, tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
+
+// Segment o wzorze gracza p w polu (x, y): 0 = pełny, 1 = kratka 2×2, 2 = obrys z kropką.
+function segment(g, p, x, y) {
+  const s = .1, w = .8;
+  if (p === 0) add(g, 'rect', { x: x + s, y: y + s, width: w, height: w, fill: PX });
+  else if (p === 1) {
+    add(g, 'rect', { x: x + s, y: y + s, width: w, height: w, fill: 'none', stroke: PX, 'stroke-width': .08 });
+    add(g, 'rect', { x: x + s, y: y + s, width: w / 2, height: w / 2, fill: PX });
+    add(g, 'rect', { x: x + s + w / 2, y: y + s + w / 2, width: w / 2, height: w / 2, fill: PX });
+  } else {
+    add(g, 'rect', { x: x + .16, y: y + .16, width: .68, height: .68, fill: 'none', stroke: PX, 'stroke-width': .12 });
+    add(g, 'rect', { x: x + .4, y: y + .4, width: .2, height: .2, fill: PX });
+  }
+}
+
+const svg = document.getElementById('board');
+add(svg, 'rect', { x: 0, y: 0, width: N, height: N, fill: '#b2bf94' });
+const grid = add(svg, 'g', { fill: PX, opacity: .06 });
+for (let x = 0; x < N; x++) for (let y = 0; y < N; y++) add(grid, 'rect', { x: x + .1, y: y + .1, width: .8, height: .8 });
+
+// jabłko jako pikselowe kółko z ogonkiem i odblaskiem
+for (const [x, y] of apples) {
+  const g = add(svg, 'g', { fill: PX });
+  add(g, 'rect', { x: x + .3, y: y + .25, width: .4, height: .6 });
+  add(g, 'rect', { x: x + .2, y: y + .35, width: .6, height: .4 });
+  add(g, 'rect', { x: x + .46, y: y + .1, width: .1, height: .15 });
+  add(g, 'rect', { x: x + .38, y: y + .38, width: .1, height: .1, fill: LCD });
+}
+
+snakes.forEach((s, p) => {
+  const g = add(svg, 'g', {});
+  s.body.slice(1).forEach(([x, y]) => segment(g, p, x, y));
+  const [hx, hy] = s.body[0];
+  add(g, 'rect', { x: hx + .04, y: hy + .04, width: .92, height: .92, fill: PX });
+  const t = add(g, 'text', { x: hx + .5, y: hy + .56, 'text-anchor': 'middle', 'dominant-baseline': 'middle',
+    'font-size': .62, 'font-weight': 700, 'font-family': 'Consolas, monospace', fill: LCD });
+  t.textContent = s.label;
+  if (s.me) {
+    // strzałka wyboru: pikselowy grot nad głową
+    const [dx, dy] = s.choice, cx = hx + dx, cy = hy + dy;
+    const a = add(svg, 'g', { fill: PX });
+    add(a, 'rect', { x: cx + .42, y: cy + .2, width: .16, height: .16 });
+    add(a, 'rect', { x: cx + .26, y: cy + .36, width: .48, height: .16 });
+    add(a, 'rect', { x: cx + .1, y: cy + .52, width: .8, height: .16 });
+  }
+});
+
+// licznik: 10 kresek w kółku, 6 pozostałych
+const timer = document.getElementById('timer');
+for (let i = 0; i < 10; i++) add(timer, 'rect', { x: 21.5, y: 2, width: 5, height: 10, fill: i < 6 ? PX : '#9aa87c',
+  transform: `rotate(${i * 36} 24 24)` });
+
+// próbki wzorów na liście graczy
+document.querySelectorAll('.sw').forEach(el => {
+  add(el, 'rect', { x: 0, y: 0, width: 1, height: 1, fill: 'none' });
+  segment(el, Number(el.dataset.p), 0, 0);
+});
+</script>
+</body>
+</html>

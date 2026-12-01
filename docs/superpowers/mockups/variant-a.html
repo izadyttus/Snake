@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snake — wariant A: neon</title>
+<style>
+  :root {
+    --bg: #060914;
+    --bg2: #0c1230;
+    --panel: rgba(16, 24, 56, .72);
+    --line: rgba(34, 211, 238, .22);
+    --text: #e8ecff;
+    --muted: #8590b8;
+    --c0: #22d3ee; /* Ania */
+    --c1: #f472f6; /* Bartek */
+    --c2: #a3e635; /* Celina */
+    --apple: #ff4d6d;
+    --danger: #ff6b81;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: radial-gradient(1200px 700px at 30% 20%, var(--bg2), var(--bg) 70%) fixed, var(--bg);
+    color: var(--text);
+    font: 16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .app {
+    max-width: 1060px; margin: 0 auto; padding: 16px;
+    display: grid; gap: 16px;
+    grid-template-columns: minmax(0, 1fr) 280px;
+    grid-template-areas: "hud hud" "board side" "caption caption";
+  }
+  .hud {
+    grid-area: hud; display: flex; align-items: center; gap: 16px;
+    padding: 10px 16px; border-radius: 14px; background: var(--panel);
+    border: 1px solid var(--line); box-shadow: 0 0 24px rgba(34, 211, 238, .08) inset;
+  }
+  .turn { font-weight: 600; letter-spacing: .04em; text-transform: uppercase; font-size: .95rem; color: var(--muted); }
+  .turn b { color: var(--text); font-size: 1.35rem; text-shadow: 0 0 10px rgba(232, 236, 255, .5); }
+  .timer { flex: 1; display: flex; align-items: center; gap: 10px; color: var(--c0); }
+  .timer svg { width: 48px; height: 48px; flex: none; filter: drop-shadow(0 0 6px var(--c0)); }
+  .timer .sec { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 1.1rem; text-shadow: 0 0 8px var(--c0); }
+  .timer .lbl { color: var(--muted); font-size: .85rem; }
+  button {
+    font: inherit; color: var(--text); background: transparent; cursor: pointer;
+    border: 1px solid rgba(232, 236, 255, .25); border-radius: 10px; padding: 8px 14px;
+    touch-action: manipulation;
+  }
+  .leave:hover { border-color: var(--danger); color: var(--danger); box-shadow: 0 0 12px rgba(255, 107, 129, .35); }
+
+  .board-wrap { grid-area: board; display: flex; justify-content: center; align-items: flex-start; }
+  .board {
+    width: min(100%, calc(100vh - 150px)); min-width: 260px; aspect-ratio: 1; display: block;
+    border-radius: 12px; background: #050816;
+    box-shadow: 0 0 0 1px var(--line), 0 0 40px rgba(34, 211, 238, .12), 0 20px 60px rgba(0, 0, 0, .6);
+  }
+
+  .side { grid-area: side; display: flex; flex-direction: column; gap: 12px; }
+  .side h2 { margin: 0; font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .players li {
+    display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: auto auto; column-gap: 10px;
+    align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--panel);
+    border: 1px solid rgba(232, 236, 255, .08); border-left: 3px solid var(--c);
+  }
+  .players li.me { box-shadow: 0 0 18px color-mix(in srgb, var(--c) 30%, transparent); }
+  .dot { grid-row: span 2; width: 26px; height: 26px; border-radius: 50%; background: var(--c);
+    box-shadow: 0 0 10px var(--c); color: #050816; font-weight: 800; font-size: .8rem;
+    display: flex; align-items: center; justify-content: center; }
+  .nick { font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nick small { color: var(--muted); font-weight: 400; }
+  .len { grid-row: span 2; font-size: 1.4rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--c); text-shadow: 0 0 8px var(--c); }
+  .state { font-size: .8rem; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+  .state.done { color: var(--c2); }
+  .state.done::before { background: var(--c2); box-shadow: 0 0 6px var(--c2); }
+  .state.wait::before { animation: blink 1.2s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: .2; } }
+  .hint { color: var(--muted); font-size: .8rem; margin: 4px 0 0; }
+  kbd { border: 1px solid rgba(232, 236, 255, .25); border-radius: 4px; padding: 0 4px; font: inherit; }
+
+  .controls { display: none; }
+  .caption { grid-area: caption; color: var(--muted); font-size: .8rem; text-align: center; margin: 0; }
+
+  /* Telefon: kolumna, lista graczy jako trzy kafelki, przyciski kierunku pod planszą */
+  @media (max-width: 700px) {
+    .app { grid-template-columns: minmax(0, 1fr); grid-template-areas: "hud" "board" "side" "controls" "caption";
+      padding: 10px 16px; gap: 10px; }
+    .hud { padding: 6px 10px; gap: 10px; }
+    .timer svg { width: 38px; height: 38px; }
+    .timer .lbl { display: none; }
+    .board { width: 100%; min-width: 0; }
+    .side h2, .hint { display: none; }
+    .players { flex-direction: row; gap: 6px; }
+    .players li { flex: 1 1 0; min-width: 0; padding: 6px 8px; grid-template-columns: 1fr auto; column-gap: 4px; }
+    .dot { display: none; }
+    .len { grid-row: auto; font-size: 1.05rem; }
+    .state { grid-column: span 2; font-size: .72rem; }
+    .nick small { display: none; }
+    .controls {
+      grid-area: controls; display: grid; justify-content: center; gap: 8px;
+      grid-template-areas: ". up ." "left down right"; grid-template-columns: repeat(3, 72px);
+    }
+    .dir { height: 56px; font-size: 1.5rem; padding: 0; border-color: rgba(34, 211, 238, .45); color: var(--c0);
+      background: rgba(34, 211, 238, .06); box-shadow: 0 0 12px rgba(34, 211, 238, .15) inset; }
+    .dir.on { background: rgba(34, 211, 238, .22); box-shadow: 0 0 16px rgba(34, 211, 238, .55); }
+    .up { grid-area: up; } .left { grid-area: left; } .down { grid-area: down; } .right { grid-area: right; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hud">
+    <div class="turn">Tura <b>37</b>/100</div>
+    <div class="timer">
+      <svg viewBox="0 0 48 48" aria-hidden="true">
+        <circle cx="24" cy="24" r="20" fill="none" stroke="rgba(34,211,238,.15)" stroke-width="4"/>
+        <circle cx="24" cy="24" r="20" fill="none" stroke="#22d3ee" stroke-width="4" stroke-linecap="round"
+          stroke-dasharray="75.4 125.7" transform="rotate(-90 24 24)"/>
+      </svg>
+      <span class="sec">6 s</span><span class="lbl">do końca tury</span>
+    </div>
+    <button class="leave">Wyjdź</button>
+  </header>
+
+  <div class="board-wrap"><svg class="board" id="board" viewBox="0 0 15 15" role="img" aria-label="Plansza 15×15"></svg></div>
+
+  <aside class="side">
+    <h2>Gracze</h2>
+    <ul class="players">
+      <li class="me" style="--c: var(--c0)"><span class="dot">A</span><span class="nick">Ania <small>(ty)</small></span><span class="len">7</span><span class="state done">wybrał</span></li>
+      <li style="--c: var(--c1)"><span class="dot">B</span><span class="nick">Bartek</span><span class="len">5</span><span class="state wait">myśli</span></li>
+      <li style="--c: var(--c2)"><span class="dot">C</span><span class="nick">Celina</span><span class="len">9</span><span class="state wait">myśli</span></li>
+    </ul>
+    <p class="hint">Sterowanie: <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> lub <kbd>WASD</kbd></p>
+  </aside>
+
+  <div class="controls">
+    <button class="dir up on" aria-label="w górę">↑</button>
+    <button class="dir left" aria-label="w lewo">←</button>
+    <button class="dir down" aria-label="w dół">↓</button>
+    <button class="dir right" aria-label="w prawo">→</button>
+  </div>
+
+  <p class="caption">Makieta · Wariant A — neon na ciemnym tle (kierunek ze specu): świecące węże, delikatna siatka, okrągły licznik.</p>
+</div>
+
+<script>
+// Przykładowy stan partii (statyczny): głowa pierwsza.
+const snakes = [
+  { label: 'A', color: '#22d3ee', me: true, choice: [0, -1], body: [[6,4],[5,4],[4,4],[3,4],[3,5],[3,6],[3,7]] },
+  { label: 'B', color: '#f472f6', body: [[10,9],[11,9],[12,9],[12,10],[12,11]] },
+  { label: 'C', color: '#a3e635', body: [[7,10],[7,11],[7,12],[6,12],[5,12],[4,12],[3,12],[2,12],[2,11]] },
+];
+const apples = [[9,4],[11,6]];
+const N = 15, NS = 'http://www.w3.org/2000/svg';
+const svg = document.getElementById('board');
+const add = (parent, tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
+
+const defs = add(svg, 'defs', {});
+const glow = add(defs, 'filter', { id: 'glow', filterUnits: 'userSpaceOnUse', x: -1, y: -1, width: N + 2, height: N + 2 });
+add(glow, 'feGaussianBlur', { stdDeviation: '0.22', result: 'b' });
+const m = add(glow, 'feMerge', {});
+add(m, 'feMergeNode', { in: 'b' }); add(m, 'feMergeNode', { in: 'b' }); add(m, 'feMergeNode', { in: 'SourceGraphic' });
+
+// siatka: ledwo widoczne linie + punkty na przecięciach
+const grid = add(svg, 'g', { stroke: 'rgba(34,211,238,.07)', 'stroke-width': '0.03' });
+for (let i = 1; i < N; i++) { add(grid, 'line', { x1: i, y1: 0, x2: i, y2: N }); add(grid, 'line', { x1: 0, y1: i, x2: N, y2: i }); }
+const dots = add(svg, 'g', { fill: 'rgba(34,211,238,.25)' });
+for (let x = 1; x < N; x++) for (let y = 1; y < N; y++) add(dots, 'circle', { cx: x, cy: y, r: 0.035 });
+
+for (const [x, y] of apples) {
+  const g = add(svg, 'g', { filter: 'url(#glow)' });
+  add(g, 'circle', { cx: x + .5, cy: y + .5, r: .26, fill: '#ff4d6d' });
+  add(g, 'circle', { cx: x + .5, cy: y + .5, r: .1, fill: '#ffd1da' });
+}
+
+for (const s of snakes) {
+  const pts = s.body.map(([x, y]) => `${x + .5},${y + .5}`).join(' ');
+  const g = add(svg, 'g', { filter: 'url(#glow)' });
+  add(g, 'polyline', { points: pts, fill: 'none', stroke: s.color, 'stroke-width': .56, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: .9 });
+  add(g, 'polyline', { points: pts, fill: 'none', stroke: '#ffffff', 'stroke-width': .12, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: .55 });
+  const [hx, hy] = s.body[0];
+  add(g, 'circle', { cx: hx + .5, cy: hy + .5, r: .42, fill: s.color });
+  const t = add(svg, 'text', { x: hx + .5, y: hy + .53, 'text-anchor': 'middle', 'dominant-baseline': 'middle',
+    'font-size': .5, 'font-weight': 800, 'font-family': 'system-ui, sans-serif', fill: '#050816' });
+  t.textContent = s.label;
+  if (s.me) {
+    const [dx, dy] = s.choice, bx = hx + .5 + dx * .5, by = hy + .5 + dy * .5, tx = bx + dx * .45, ty = by + dy * .45;
+    const a = add(svg, 'g', { stroke: '#ffffff', 'stroke-width': .1, 'stroke-linecap': 'round', fill: 'none', filter: 'url(#glow)' });
+    add(a, 'path', { d: `M${bx},${by} L${tx},${ty} M${tx},${ty} L${tx - dx * .2 + dy * .2},${ty - dy * .2 + dx * .2} M${tx},${ty} L${tx - dx * .2 - dy * .2},${ty - dy * .2 - dx * .2}` });
+  }
+}
+</script>
+</body>
+</html>
