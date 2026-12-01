@@ -214,6 +214,40 @@ input::placeholder { color: var(--muted); }
   .controls .dir { height: 44px; }
 }
 
+/* Gra lokalna: start, „Zatwierdź”, zasłona między graczami, potwierdzenie końca partii */
+.counts { display: flex; gap: 8px; }
+.counts .count { flex: 1; font-weight: 700; }
+.counts .count[aria-pressed="true"] {
+  border-color: var(--c0); color: var(--c0); background: rgba(34, 211, 238, .12); box-shadow: 0 0 12px rgba(34, 211, 238, .35);
+}
+.actions { grid-area: controls; display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
+.actions .confirm { min-width: 220px; padding: 12px 24px; font-size: 1.05rem; letter-spacing: .04em; }
+button.danger:hover:not(:disabled) { border-color: var(--danger); color: var(--danger); box-shadow: 0 0 12px rgba(255, 107, 129, .35); }
+
+.curtain {
+  position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: radial-gradient(1200px 700px at 30% 20%, var(--bg2), var(--bg) 70%), var(--bg);
+}
+.curtain-box {
+  width: 100%; max-width: 420px; padding: 32px 24px; border-radius: 18px; text-align: center;
+  display: flex; flex-direction: column; align-items: center; gap: 22px;
+  background: var(--panel); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+  box-shadow: 0 0 30px color-mix(in srgb, var(--c) 18%, transparent) inset, 0 20px 60px rgba(0, 0, 0, .5);
+}
+.curtain-turn { margin: 0; color: var(--muted); font-weight: 600; letter-spacing: .12em; text-transform: uppercase; font-variant-numeric: tabular-nums; }
+.curtain-who { margin: 0; display: flex; align-items: center; justify-content: center; gap: 10px; max-width: 100%; font-size: 1.6rem; font-weight: 800; }
+.curtain-label { flex: none; color: var(--muted); font-weight: 600; font-size: 1rem; letter-spacing: .08em; text-transform: uppercase; }
+.curtain-who .swatch { width: 16px; height: 16px; background: var(--c); }
+.curtain-who .nick { color: var(--c); text-shadow: 0 0 12px var(--c), 0 0 28px color-mix(in srgb, var(--c) 50%, transparent); }
+.curtain .primary { min-width: 220px; padding: 12px 24px; font-size: 1.05rem; }
+
+.modal {
+  position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: rgba(5, 8, 22, .78); backdrop-filter: blur(4px);
+}
+.modal .row { display: flex; gap: 10px; }
+.modal .row button { flex: 1; }
+
 .overlay {
   position: fixed; left: 50%; top: 12px; transform: translateX(-50%);
   background: rgba(59, 42, 11, .92); color: #fde68a; padding: 8px 16px; border-radius: 999px; z-index: 10;

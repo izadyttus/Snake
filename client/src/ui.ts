@@ -12,12 +12,19 @@ export interface UiHandlers {
   onStart(): void;
   onLeave(): void;
   linkFor(code: string): string;
+  /** Gra lokalna (na jednym urządzeniu): jest → przycisk „Zatwierdź” (i Enter/Spacja) dla gracza, który wybiera. */
+  onConfirm?(): void;
 }
+
+/** Różnice trybu: online (domyślnie) — licznik czasu, „Wyjdź”, „Rewanż”; lokalnie — bez licznika, własne przyciski końca. */
+export interface UiMode { timer: boolean; leaveLabel: string; overActions?: { label: string; run(): void }[] }
+
+const ONLINE: UiMode = { timer: true, leaveLabel: 'Wyjdź' };
 
 type Attrs = Record<string, string | boolean | ((e: Event) => void)>;
 
 /** Buduje element; tekst zawsze przez textContent (nigdy innerHTML). */
-function el(tag: string, attrs: Attrs = {}, ...children: (Node | string)[]): HTMLElement {
+export function el(tag: string, attrs: Attrs = {}, ...children: (Node | string)[]): HTMLElement {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (typeof v === 'function') e.addEventListener(k, v);
@@ -79,13 +86,14 @@ export class Ui {
   private readonly countdownEl: HTMLElement;
   private readonly playersEl: HTMLElement;
   private readonly noteEl: HTMLElement;
+  private readonly confirmEl: HTMLElement | null = null;
   private copiedUntil = 0;
   private copiedTimer: ReturnType<typeof setTimeout> | null = null;
   private lastView: View | null = null;
   private observer: ResizeObserver | null = null;
   inGame = false;
 
-  constructor(root: HTMLElement, private readonly h: UiHandlers, private readonly cfg: GameConfig) {
+  constructor(root: HTMLElement, private readonly h: UiHandlers, private readonly cfg: GameConfig, private readonly mode: UiMode = ONLINE) {
     this.screen = el('main', { class: 'screen' });
     this.overlayEl = el('div', { class: 'overlay', hidden: true });
     this.renderer = new BoardRenderer(cfg);
@@ -98,7 +106,7 @@ export class Ui {
     ring.append(svg('circle', { class: 'track', cx: c, cy: c, r: radius, fill: 'none', 'stroke-width': stroke }), this.ringEl);
     // pierwszy tekst w .timer to liczba sekund (e2e czyta parseInt z textContent)
     this.secEl = el('span', { class: 'sec' });
-    this.timerEl = el('div', { class: 'timer' }, ring, this.secEl, el('span', { class: 'lbl', text: 'do końca tury' }));
+    this.timerEl = el('div', { class: 'timer', hidden: !mode.timer }, ring, this.secEl, el('span', { class: 'lbl', text: 'do końca tury' }));
     this.canvas = el('canvas', { class: 'board' }) as HTMLCanvasElement;
     this.ctx = this.canvas.getContext('2d');
     this.countdownEl = el('div', { class: 'countdown', hidden: true });
@@ -110,12 +118,20 @@ export class Ui {
       el('button', { 'data-dir': 'left', class: 'dir left', 'aria-label': 'w lewo', text: '←' }),
       el('button', { 'data-dir': 'down', class: 'dir down', 'aria-label': 'w dół', text: '↓' }),
       el('button', { 'data-dir': 'right', class: 'dir right', 'aria-label': 'w prawo', text: '→' }));
+    let below: HTMLElement = this.controls;
+    if (h.onConfirm) {
+      const confirm = h.onConfirm.bind(h);
+      // po kliknięciu bez fokusu: przytrzymany Enter nie „klika” go ponownie za następnego gracza
+      this.confirmEl = el('button', { class: 'primary confirm', text: 'Zatwierdź', click: e => { (e.currentTarget as HTMLElement).blur(); confirm(); } });
+      below = el('div', { class: 'actions' }, this.controls, this.confirmEl);
+      root.ownerDocument.addEventListener('keydown', e => this.confirmKey(e, confirm));
+    }
     this.game = el('section', { class: 'game', hidden: true },
-      el('header', { class: 'hud' }, this.turnEl, this.timerEl, el('button', { class: 'leave', text: 'Wyjdź', click: () => this.h.onLeave() })),
+      el('header', { class: 'hud' }, this.turnEl, this.timerEl, el('button', { class: 'leave', text: mode.leaveLabel, click: () => this.h.onLeave() })),
       this.boardWrap,
       el('aside', { class: 'side' }, el('h2', { text: 'Gracze' }), this.playersEl, this.noteEl,
-        el('p', { class: 'keys', text: 'Sterowanie: strzałki lub WASD' })),
-      this.controls);
+        el('p', { class: 'keys', text: h.onConfirm ? 'Sterowanie: strzałki lub WASD, Enter — zatwierdź' : 'Sterowanie: strzałki lub WASD' })),
+      below);
     root.replaceChildren(this.screen, this.game, this.overlayEl);
     // Plansza dopasowuje się do swojego obszaru: zmienia się on przy obrocie/zmianie okna, ale też gdy
     // pojawiają się/znikają przyciski, komunikat czy wiersze graczy. Bez ResizeObserver: zdarzenia okna
@@ -215,6 +231,17 @@ export class Ui {
     this.screen.replaceChildren(content);
   }
 
+  /** Enter/Spacja = „Zatwierdź”, tylko gdy przycisk jest widoczny; przytrzymany klawisz nic nie robi. */
+  private confirmKey(e: KeyboardEvent, confirm: () => void): void {
+    if ((e.key !== 'Enter' && e.key !== ' ') || e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target;
+    // inne przyciski i pola tekstowe obsługują Enter/Spację same
+    if (t instanceof HTMLElement && t !== this.confirmEl && (t.closest('button') || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+    if (!this.inGame || !this.confirmEl || this.confirmEl.hidden) return;
+    e.preventDefault();
+    if (!e.repeat) confirm();
+  }
+
   private fit(): void {
     if (this.inGame) fitCanvas(this.canvas, this.boardWrap, this.cfg);
   }
@@ -272,7 +299,7 @@ export class Ui {
       const [state, cls] = !m?.connected ? ['rozłączony', 'off'] : !s.alive ? ['czeka na odrodzenie', 'dead']
         : chosen.has(s.id) ? ['wybrał', 'done'] : ['myśli', 'wait'];
       const nick = nickEl(m?.nick ?? '?');
-      if (s.id === snap.you) nick.append(' ', el('small', { text: '(ty)' }));
+      if (s.id === snap.you) nick.append(' ', el('small', { text: this.confirmEl ? '(wybiera)' : '(ty)' }));
       const li = el('li', { class: s.id === snap.you ? 'me' : '' },
         swatch(m, labels[s.id]), nick,
         el('span', { class: 'len', text: String(s.length) }),
@@ -283,14 +310,16 @@ export class Ui {
 
     const mine = game.snakes.find(s => s.id === snap.you);
     let note: string | null = null;
-    if (!mine) note = 'Oglądasz — dołączysz w następnej partii';
+    // gra lokalna: snap.you jest pusty, gdy nikt nie wybiera (odliczanie, animacja) — to nie widz
+    if (!mine) note = this.confirmEl ? null : 'Oglądasz — dołączysz w następnej partii';
     else if (!mine.alive) {
       const n = Math.max(1, (mine.respawnTurn ?? game.turn + 1) - game.turn);
       note = `Odrodzenie za ${n} ${turnsWord(n)}`;
     }
     this.noteEl.hidden = note === null;
     this.noteEl.textContent = note ?? '';
-    this.controls.hidden = note !== null;
+    this.controls.hidden = note !== null || !mine;
+    if (this.confirmEl) this.confirmEl.hidden = this.controls.hidden;
     // podświetlony przycisk = kierunek, który zostanie wykonany (przeciwny pokazany jako „prosto”)
     const picked = mine && game.myChoice !== null ? shownChoice(game.myChoice, mine.dir) : null;
     for (const b of this.controls.querySelectorAll<HTMLElement>('[data-dir]')) b.classList.toggle('on', b.dataset.dir === picked);
@@ -322,7 +351,10 @@ export class Ui {
           el('th', { text: '#' }), el('th', { text: 'Gracz' }), el('th', { text: 'Długość' }),
           el('th', { text: 'Jabłka' }), el('th', { text: 'Śmierci' }))),
         el('tbody', {}, ...rows)),
-      ...(isHost ? [el('button', { class: 'primary', text: 'Rewanż', disabled: connected < UI.minPlayersToStart, click: () => this.h.onStart() })] : []),
-      el('button', { text: 'Wyjdź', click: () => this.h.onLeave() })));
+      ...(this.mode.overActions
+        ? this.mode.overActions.map((a, i) => el('button', { class: i === 0 && 'primary', text: a.label, click: () => a.run() }))
+        : [
+          ...(isHost ? [el('button', { class: 'primary', text: 'Rewanż', disabled: connected < UI.minPlayersToStart, click: () => this.h.onStart() })] : []),
+          el('button', { text: 'Wyjdź', click: () => this.h.onLeave() })])));
   }
 }
