@@ -1,7 +1,6 @@
 import './style.css';
 import { DEFAULT_CONFIG, normalizeCode, sanitizeNick } from '@snake/shared';
 import type { ClientMsg, Dir, ServerMsg } from '@snake/shared';
-import { UI } from './config';
 import { serverUrls } from './env';
 import { bindInput } from './input';
 import { Net, type NetStatus } from './net';
@@ -24,7 +23,6 @@ let session: Session | null = null;     // co wysłać po każdym 'connected'
 let back: Screen = { t: 'start' };      // bieżący ekran wejścia — tu wracamy po błędzie
 let status: NetStatus | null = null;
 let view: View | null = null;
-let animStart = 0;
 let lastDir: { gameId: string; turn: number; dir: Dir } | null = null;
 
 const net = new Net({ urls: serverUrls(), onMessage, onStatus });
@@ -121,12 +119,7 @@ function onMessage(m: ServerMsg): void {
   } else if (m.t === 'snapshot') {
     if (!session || session.t !== 'resume' || session.code !== m.code) return;
     const now = performance.now();
-    const prev = view;
-    const next = applySnapshot(prev, m, now);
-    const sameTurn = !!prev?.snap.game && !!m.game && prev.snap.game.gameId === m.game.gameId && prev.snap.game.turn === m.game.turn;
-    // Ten sam stan tury (np. ktoś wybrał) nie przerywa trwającej animacji.
-    if (sameTurn) next.animate = prev!.animate; else animStart = now;
-    view = next;
+    view = applySnapshot(view, m, now);
     ui.overlay(null);
     ui.room(view, now);
   } else if (m.t === 'error') {
@@ -160,9 +153,7 @@ function onDir(dir: Dir): void {
 
 function loop(): void {
   if (view && ui.inGame) {
-    const now = performance.now();
-    const t = view.animate ? Math.min(1, (now - animStart) / UI.boardAnimMs) : 1;
-    ui.frame(view, t, now);
+    ui.frame(view, performance.now());
   }
   requestAnimationFrame(loop);
 }

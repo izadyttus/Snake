@@ -34,10 +34,10 @@ it('board is fitted after the game layout is filled, and refitted when the layou
   Object.defineProperty(wrap, 'clientHeight', { configurable: true, get: () => (ui.controls.hidden ? 450 : 300) });
   const canvas = document.querySelector<HTMLCanvasElement>('canvas')!;
 
-  ui.room({ snap: snap(false, 5), deadlineAt: null, animate: false }, 0);   // dead on entry: no buttons
+  ui.room({ snap: snap(false, 5), deadlineAt: null, animate: false, from: null }, 0);   // dead on entry: no buttons
   expect(canvas.style.height).toBe('450px');
 
-  ui.room({ snap: snap(true, 7), deadlineAt: null, animate: false }, 0);    // respawned: buttons back
+  ui.room({ snap: snap(true, 7), deadlineAt: null, animate: false, from: null }, 0);    // respawned: buttons back
   onResize!();
   expect(canvas.style.height).toBe('300px');
 });

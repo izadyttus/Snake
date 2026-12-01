@@ -1,7 +1,8 @@
 import { INPUT_LIMITS } from '@snake/shared';
 import type { GameConfig, PublicMember } from '@snake/shared';
 import { UI } from './config';
-import { drawBoard, fitCanvas } from './render/board';
+import { headLabels, shownChoice } from './labels';
+import { BoardRenderer, colorOf, fitCanvas } from './render/board';
 import type { View } from './store';
 
 export interface UiHandlers {
@@ -28,9 +29,20 @@ function el(tag: string, attrs: Attrs = {}, ...children: (Node | string)[]): HTM
   return e;
 }
 
-function swatch(m: PublicMember | undefined): HTMLElement {
-  const s = el('span', { class: 'swatch' });
-  s.style.background = UI.colors[(m?.color ?? 0) % UI.colors.length]!;
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function svg(tag: string, attrs: Record<string, string | number>): SVGElement {
+  const e = document.createElementNS(SVG_NS, tag) as SVGElement;
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+  return e;
+}
+
+/** Znacznik koloru gracza; z etykietą — kółko z inicjałem (jak głowa na planszy). */
+function swatch(m: PublicMember | undefined, label = ''): HTMLElement {
+  const s = el('span', { class: label ? 'swatch dot' : 'swatch', text: label });
+  const color = UI.colors[(m?.color ?? 0) % UI.colors.length]!;
+  s.style.background = color;
+  s.style.setProperty('--c', color);
   return s;
 }
 
@@ -60,6 +72,10 @@ export class Ui {
   private readonly ctx: CanvasRenderingContext2D | null;
   private readonly turnEl: HTMLElement;
   private readonly timerEl: HTMLElement;
+  private readonly secEl: HTMLElement;
+  private readonly ringEl: SVGElement;
+  private readonly ringLength = 2 * Math.PI * UI.timerRing.radius;
+  private readonly renderer: BoardRenderer;
   private readonly countdownEl: HTMLElement;
   private readonly playersEl: HTMLElement;
   private readonly noteEl: HTMLElement;
@@ -72,8 +88,17 @@ export class Ui {
   constructor(root: HTMLElement, private readonly h: UiHandlers, private readonly cfg: GameConfig) {
     this.screen = el('main', { class: 'screen' });
     this.overlayEl = el('div', { class: 'overlay', hidden: true });
-    this.turnEl = el('span', { class: 'turn' });
-    this.timerEl = el('span', { class: 'timer' });
+    this.renderer = new BoardRenderer(cfg);
+    this.turnEl = el('div', { class: 'turn' });
+    const { size, radius, stroke } = UI.timerRing;
+    const c = size / 2;
+    const ring = svg('svg', { viewBox: `0 0 ${size} ${size}`, 'aria-hidden': 'true' });
+    this.ringEl = svg('circle', { class: 'ring', cx: c, cy: c, r: radius, fill: 'none', 'stroke-width': stroke, 'stroke-linecap': 'round',
+      'stroke-dasharray': this.ringLength, transform: `rotate(-90 ${c} ${c})` });
+    ring.append(svg('circle', { class: 'track', cx: c, cy: c, r: radius, fill: 'none', 'stroke-width': stroke }), this.ringEl);
+    // pierwszy tekst w .timer to liczba sekund (e2e czyta parseInt z textContent)
+    this.secEl = el('span', { class: 'sec' });
+    this.timerEl = el('div', { class: 'timer' }, ring, this.secEl, el('span', { class: 'lbl', text: 'do końca tury' }));
     this.canvas = el('canvas', { class: 'board' }) as HTMLCanvasElement;
     this.ctx = this.canvas.getContext('2d');
     this.countdownEl = el('div', { class: 'countdown', hidden: true });
@@ -87,7 +112,10 @@ export class Ui {
       el('button', { 'data-dir': 'right', class: 'dir right', 'aria-label': 'w prawo', text: '→' }));
     this.game = el('section', { class: 'game', hidden: true },
       el('header', { class: 'hud' }, this.turnEl, this.timerEl, el('button', { class: 'leave', text: 'Wyjdź', click: () => this.h.onLeave() })),
-      this.boardWrap, this.playersEl, this.noteEl, this.controls);
+      this.boardWrap,
+      el('aside', { class: 'side' }, el('h2', { text: 'Gracze' }), this.playersEl, this.noteEl,
+        el('p', { class: 'keys', text: 'Sterowanie: strzałki lub WASD' })),
+      this.controls);
     root.replaceChildren(this.screen, this.game, this.overlayEl);
     // Plansza dopasowuje się do swojego obszaru: zmienia się on przy obrocie/zmianie okna, ale też gdy
     // pojawiają się/znikają przyciski, komunikat czy wiersze graczy. Bez ResizeObserver: zdarzenia okna
@@ -152,21 +180,32 @@ export class Ui {
   }
 
   /** Klatka planszy i licznika (wołana z requestAnimationFrame). */
-  frame(view: View, t: number, now: number): void {
+  frame(view: View, now: number): void {
     if (!this.inGame) return;
     const game = view.snap.game;
     if (view.snap.phase === 'countdown') {
       const s = secondsLeft(view.deadlineAt, now);
       this.countdownEl.hidden = s === 0;
-      this.countdownEl.textContent = String(s);
-      this.timerEl.textContent = '';
+      if (this.countdownEl.textContent !== String(s)) {
+        this.countdownEl.textContent = String(s);
+        // każda cyfra „wskakuje” od nowa (animacja CSS restartowana przez reflow)
+        this.countdownEl.classList.remove('pop');
+        void this.countdownEl.offsetWidth;
+        this.countdownEl.classList.add('pop');
+      }
+      this.timerEl.classList.add('idle');
+      this.secEl.textContent = '';
     } else {
       this.countdownEl.hidden = true;
       // termin obejmuje też animację; licznik pokazuje najwyżej pełny limit tury
-      const s = Math.min(secondsLeft(view.deadlineAt, now), Math.ceil(this.cfg.turnMs / UI.msPerSecond));
-      this.timerEl.textContent = game ? `${s} s` : '';
+      const ms = view.deadlineAt === null ? 0 : Math.min(Math.max(0, view.deadlineAt - now), this.cfg.turnMs);
+      const s = Math.ceil(ms / UI.msPerSecond);
+      this.timerEl.classList.toggle('idle', !game);
+      this.timerEl.classList.toggle('low', s <= UI.timerLowSec);
+      this.secEl.textContent = game ? `${s} s` : '';
+      this.ringEl.setAttribute('stroke-dashoffset', String(this.ringLength * (1 - ms / this.cfg.turnMs)));
     }
-    if (this.ctx) drawBoard(this.ctx, view, this.cfg, t);
+    if (this.ctx) this.renderer.draw(this.ctx, view, now);
   }
 
   private show(content: HTMLElement): void {
@@ -224,16 +263,22 @@ export class Ui {
       this.screen.replaceChildren();
       this.game.hidden = false;
     }
-    this.turnEl.textContent = `Tura ${Math.min(game.turn + 1, game.maxTurns)}/${game.maxTurns}`;
+    this.turnEl.replaceChildren('Tura ', el('b', { text: String(Math.min(game.turn + 1, game.maxTurns)) }), `/${game.maxTurns}`);
     const byId = new Map(snap.members.map(m => [m.id, m]));
     const chosen = new Set(game.chosen);
+    const labels = headLabels(game.snakes.map(s => ({ id: s.id, nick: byId.get(s.id)?.nick ?? '?' })));
     this.playersEl.replaceChildren(...game.snakes.map(s => {
       const m = byId.get(s.id);
-      const state = !m?.connected ? 'rozłączony' : !s.alive ? 'czeka na odrodzenie' : chosen.has(s.id) ? 'wybrał' : 'myśli';
-      return el('li', { class: s.id === snap.you ? 'me' : '' },
-        swatch(m), nickEl(m?.nick ?? '?'),
+      const [state, cls] = !m?.connected ? ['rozłączony', 'off'] : !s.alive ? ['czeka na odrodzenie', 'dead']
+        : chosen.has(s.id) ? ['wybrał', 'done'] : ['myśli', 'wait'];
+      const nick = nickEl(m?.nick ?? '?');
+      if (s.id === snap.you) nick.append(' ', el('small', { text: '(ty)' }));
+      const li = el('li', { class: s.id === snap.you ? 'me' : '' },
+        swatch(m, labels[s.id]), nick,
         el('span', { class: 'len', text: String(s.length) }),
-        el('span', { class: `tag ${state === 'rozłączony' ? 'off' : ''}`, text: state }));
+        el('span', { class: `state ${cls}`, text: state }));
+      li.style.setProperty('--c', colorOf(view, s.id));
+      return li;
     }));
 
     const mine = game.snakes.find(s => s.id === snap.you);
@@ -246,9 +291,12 @@ export class Ui {
     this.noteEl.hidden = note === null;
     this.noteEl.textContent = note ?? '';
     this.controls.hidden = note !== null;
+    // podświetlony przycisk = kierunek, który zostanie wykonany (przeciwny pokazany jako „prosto”)
+    const picked = mine && game.myChoice !== null ? shownChoice(game.myChoice, mine.dir) : null;
+    for (const b of this.controls.querySelectorAll<HTMLElement>('[data-dir]')) b.classList.toggle('on', b.dataset.dir === picked);
     // dopiero po wypełnieniu HUD, listy graczy, komunikatu i przycisków obszar planszy ma ostateczny rozmiar
     if (entering || !this.observer) this.fit();
-    this.frame(view, view.animate ? 0 : 1, now);
+    this.frame(view, now);
   }
 
   private over(view: View): void {
