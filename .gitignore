@@ -5,3 +5,4 @@ playwright-report/
 .superpowers/
 .worktrees/
 .claude/settings.local.json
+client/dist-local*/

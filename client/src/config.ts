@@ -12,22 +12,64 @@ export const NET = {
   replacedCloseCode: 4001,
 } as const;
 
-// Liczby interfejsu klienta (prosta plansza z Task 11).
+// Efekty cząsteczkowe planszy.
+const PARTICLES = {
+  max: 300,            // limit cząsteczek naraz
+  ateApple: 12,        // rozbłysk przy zjedzeniu: cząsteczki w kolorze jabłka
+  ateSnake: 12,        // … i w kolorze węża
+  diedPerSegment: 6,   // rozpad: na każdy segment ciała z poprzedniego stanu
+  respawn: 18,         // pierścień przy odrodzeniu
+  lifeMs: 700,
+  lifeJitter: 0.5,     // życie losowane z [lifeMs·(1-j), lifeMs]
+  speed: 4,            // pola na sekundę (maksymalnie)
+  minSpeed: 0.25,      // ułamek prędkości maksymalnej
+  drag: 2.5,           // wygaszanie prędkości na sekundę
+  size: 0.09,          // promień (ułamek pola)
+  shrink: 0.5,         // pod koniec życia promień maleje o ten ułamek
+  maxDtMs: 100,        // dłuższa przerwa między klatkami (karta w tle) liczy się jak tyle
+} as const;
+
+// Liczby interfejsu klienta (oprawa neonowa, wariant A).
 export const UI = {
-  boardAnimMs: DEFAULT_CONFIG.animMs,  // przesunięcie liniowe po rozstrzygniętej turze
+  boardAnimMs: DEFAULT_CONFIG.animMs,  // przesunięcie po rozstrzygniętej turze (serwer nie przesyła swojej konfiguracji)
+  easePower: 3,                        // ease-out: 1 - (1 - t)^easePower
   copiedFeedbackMs: 1_500,             // jak długo „Skopiowano” zastępuje „Kopiuj link”
   msPerSecond: 1_000,
   minPlayersToStart: 2,
-  segmentInset: 0.08,                  // odstęp kwadratu segmentu od krawędzi pola (ułamek pola)
-  appleRadius: 0.32,                   // promień jabłka (ułamek pola)
-  headFont: 0.6,                       // wysokość inicjału na głowie (ułamek pola)
-  arrowLength: 0.42,                   // długość strzałki wyboru od środka głowy (ułamek pola)
-  arrowWidth: 0.12,                    // grubość linii strzałki (ułamek pola)
-  gridLineWidth: 1,
-  colors: ['#22d3ee', '#e879f9', '#a3e635'],   // wg PublicMember.color
-  background: '#0b1020',
-  grid: '#1c2540',
-  apple: '#f87171',
-  headText: '#0b1020',
+  curtainLockMs: 400,                  // gra lokalna: zasłona nie daje się odsłonić tak długo po pojawieniu się
+  // gra lokalna: po ostatnim „Zatwierdź” plansza zostaje odsłonięta na przesunięcie i pełne życie cząsteczek
+  // (rozbłysk zjedzenia startuje dopiero po przesunięciu), dopiero potem zasłona
+  localResultMs: DEFAULT_CONFIG.animMs + PARTICLES.lifeMs,
+  // plansza — wymiary jako ułamek pola
+  bodyWidth: 0.56,                     // grubość świecącego ciała
+  coreWidth: 0.12,                     // jasny rdzeń wzdłuż ciała
+  coreAlpha: 0.55,
+  bodyAlpha: 0.9,
+  headRadius: 0.42,
+  headFont: 0.5,                       // wysokość inicjału na głowie
+  headTextNudge: 0.03,                 // przesunięcie inicjału w dół (optyczny środek)
+  appleRadius: 0.26,
+  appleCoreRadius: 0.1,
+  glowBlur: 0.35,                      // shadowBlur (raz na węża/jabłko, nie na segment)
+  arrowLength: 0.45,                   // długość strzałki wyboru od krawędzi głowy
+  arrowHead: 0.2,                      // długość ramion grotu
+  arrowWidth: 0.1,
+  gridLineWidth: 0.03,
+  gridDotRadius: 0.035,
+  offlineAlpha: 0.4,                   // wąż rozłączonego gracza jest przygaszony
+  colors: ['#22d3ee', '#f472f6', '#a3e635'],   // wg PublicMember.color
+  background: '#050816',
+  grid: 'rgba(34, 211, 238, .07)',
+  gridDot: 'rgba(34, 211, 238, .25)',
+  apple: '#ff4d6d',
+  appleCore: '#ffd1da',
+  headText: '#050816',
+  core: '#ffffff',
   arrow: '#ffffff',
+  // efekty
+  particles: PARTICLES,
+  respawnScaleFrom: 0.3, // pojawienie się: grubość rośnie od tej skali do 1
+  // licznik tury (SVG)
+  timerRing: { size: 48, radius: 20, stroke: 4 },
+  timerLowSec: 3,        // od tylu sekund licznik zmienia kolor na ostrzegawczy
 } as const;

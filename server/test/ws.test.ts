@@ -133,8 +133,8 @@ describe('websocket', () => {
 
   it('identity from connection: B cannot move for A', async () => {
     const a = await created(), b = await joined(a); a.send({ t: 'start' });
-    const sa = await waitSnap(a, s => s.phase === 'countdown' || s.phase === 'playing');
-    await waitSnap(a, s => s.phase === 'playing');
+    const sa = await waitSnap(a, s => s.phase === 'countdown' || s.phase === 'playing', DEFAULT_CONFIG.countdownMs + 3000);
+    await waitSnap(a, s => s.phase === 'playing', DEFAULT_CONFIG.countdownMs + 3000);
     // messages have no identity field (strict schema); the choice is attributed to the sending connection only
     b.send({ t: 'dir', gameId: sa.game.gameId, turn: 1, dir: 'up' });
     const s = await waitSnap(a, x => x.game?.chosen.length > 0);
@@ -143,7 +143,7 @@ describe('websocket', () => {
 
   it("no message to B contains A's choice before reveal", async () => {
     const a = await created(), b = await joined(a); a.send({ t: 'start' });
-    const sb = await waitSnap(b, s => s.phase === 'playing');
+    const sb = await waitSnap(b, s => s.phase === 'playing', DEFAULT_CONFIG.countdownMs + 3000);
     b.frames.length = 0;
     a.send({ t: 'dir', gameId: sb.game.gameId, turn: 1, dir: 'up' });
     await waitSnap(a, s => s.game?.myChoice === 'up');
