@@ -2,6 +2,8 @@
 
 Rola: doświadczony tester. Pytania: czy spec opisuje testy, czy któreś są zbędne, jakie testy pokryją planowane funkcje.
 
+Warstwy testów dobierz do typu projektu (SKILL.md, krok 2): np. aplikacja bez serwera nie ma warstwy C, a w `[aplikacja webowa/formularze]` i `[API/backend]` zamiast niezmienników ruchu sprawdzasz walidację, uprawnienia i spójność danych.
+
 ## 1. Blokery testowalności (najpierw)
 
 Zanim zaproponujesz testy, znajdź miejsca, w których testu **nie da się napisać jednoznacznie**. Przedstaw je jako tabelę `# | Gdzie | Problem | Proponowane ustalenie`.

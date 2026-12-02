@@ -10,7 +10,8 @@ Rola: doświadczony analityk biznesowy. Pytanie: czy spec wiernie i w całości 
 - Anty-cele (czego produkt ma na pewno nie robić / jak ma nie działać).
 - Ograniczenia: budżet, hosting, platformy, liczba użytkowników, język interfejsu.
 - Reguły domenowe i kolejność ich stosowania.
-- Ścieżka użytkownika od wejścia do końca (w tym powtórka/rewanż, wyjście).
+- Ścieżka użytkownika od wejścia do końca (w tym powrót, ponowienie, anulowanie, wyjście; w grach — rewanż).
+- Role użytkowników i kto co może (np. klient / administrator / gość).
 - Kryteria akceptacji dla kluczowych funkcji (format „dane / gdy / wtedy”). Brak → uwaga otwarta z rekomendacją.
 
 **Wierność**
@@ -22,7 +23,7 @@ Rola: doświadczony analityk biznesowy. Pytanie: czy spec wiernie i w całości 
 - Liczenie czasu i kroków: „po dwóch turach” = od której do której? Podaj przykład z numerami.
 - Przypadki opisane dla jednej liczności („dwa”) — co przy jednym lub trzech.
 - Sprzeczności między fragmentami speca (np. limit uczestników vs. dołączanie w trakcie).
-- Zachowanie przy rozłączeniu, jednym pozostałym uczestniku, pełnym pokoju.
+- Sytuacje wyjątkowe widoczne dla użytkownika: przerwany proces, brak danych, przekroczony limit. `[gra/realtime]`: rozłączenie, jeden pozostały uczestnik, pełny pokój. `[płatności/pieniądze]`: nieudana płatność, zwrot, anulowanie.
 - Czy długość/czas sesji pasuje do celu użytkownika.
 
 **Doświadczenie użytkownika (uwagi otwarte, nie blokują)**
